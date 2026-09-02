@@ -14,6 +14,7 @@
 | `sources.codex_index` | `~/.codex/session_index.jsonl` | Codex session 索引 |
 | `sources.codex_sessions_dir` | `~/.codex/archived_sessions` | Codex session 文件目录 |
 | `sources.claude_sessions_glob` | `~/.claude/projects/*/*.jsonl` | Claude Code session 文件匹配式 |
+| `sources.paseo_agents_glob` | `~/.paseo/agents/**/*.json` | Paseo agent 状态文件匹配式；自动支持 Codex、Pi、OpenCode 等 provider，来源显示为 `[CDX]`、`[PI]`、`[OC]` |
 | `sources.hook_spool` | `~/.vibeye/events.jsonl` | Hook 事件 spool |
 | `debug.host` | `127.0.0.1` | 调试页监听地址 |
 | `debug.port` | `8765` | 调试页监听端口 |

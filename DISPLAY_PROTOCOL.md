@@ -7,15 +7,15 @@
 ```text
 ┌────────────────────────────────┬─────┐
 │ VIBEYE       MQTT ●            │  ▲  │
-│────────────────────────────────│  ●  │
-│ ● AUTH  session title      12s │  ▼  │
+│────────────────────────────────│     │
+│ ● AUTH  session title      12s │     │
 │ ● USER  session title      35s │     │
-│ ● RUN   session title      48s │     │
+│ ● RUN   session title      48s │  ●  │
 │ ● DONE  session title       2m │     │
 │ ● FAIL  session title       4m │     │
 │ ● IDLE  session title       8m │     │
 │────────────────────────────────│     │
-│ S 6/6       MQTT online        │     │
+│ S 6/6       MQTT online        │  ▼  │
 └────────────────────────────────┴─────┘
 ```
 

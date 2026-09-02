@@ -1,6 +1,6 @@
 # Vibeye Agent Monitor
 
-面向 240x320 TFT 状态屏的本机上位机 MVP：采集 Codex / Claude Code 最近 6 个 session，归一化状态后通过 MQTT 发布。
+面向 240x320 TFT 状态屏的本机上位机 MVP：采集 Codex、Claude Code 和 Paseo 管理的 agent 最近 6 个 session，归一化状态后通过 MQTT 发布。Paseo 数据源自动支持 Codex、Pi、OpenCode 等 provider。
 
 ## 状态模型
 
@@ -23,7 +23,7 @@
 快照结构固定为：
 
 ```json
-{"schema":1,"device_id":"host","generated_at":"...","sessions":[{"id":"...","source":"codex","status":"waiting_permission","title":"...","cwd":"...","updated_at":"...","detail":"...","metrics":{"usage":{"total_tokens":46138},"last_usage":{"total_tokens":15738},"ttft_ms":3256},"age_s":12}]}
+{"schema":1,"device_id":"host","generated_at":"...","sessions":[{"id":"...","source":"codex","status":"waiting_permission","title":"...","cwd":"...","updated_at":"...","detail":"...","metrics":{"usage":{"total_tokens":46138},"last_usage":{"total_tokens":15738},"ttft_ms":3256},"age_s":12,"token_count":46138,"ttft_ms":3256}]}
 ```
 
 ## 运行
@@ -41,13 +41,21 @@ python3 -m vibeye_agent --config config.example.json --dry-run --once
 
 服务同时轮询 session 文件和本地 hook spool，并通过 MQTT 发布状态。Hook 仅提供生命周期事件；Codex 的 token usage、TTFT 等指标从 session JSONL 读取。轮询 session 文件也是 hook 字段变化时的兜底机制。Codex hook 可通过 `python3 -m vibeye_agent hooks install` 安全安装。
 
+安装 Codex/Claude Code hook：
+
+```bash
+./install_hooks.sh
+```
+
+如果检测到 Paseo，脚本也会启用其 `daemon.enableTerminalAgentHooks` 原生开关。
+
 > 示例配置默认使用 EMQX 公共 Broker：`broker.emqx.io:1883`，匿名明文连接。请修改 `device_id` 和 `mqtt.topic_prefix`，避免与其他设备 topic 冲突；不要在公共 Broker 上传输敏感内容。生产环境应切换到自建 Broker，并启用 TLS、认证和 ACL。
 
 ## 调试页
 
 服务启动后默认监听 `http://127.0.0.1:8765/`：
 
-- 实时显示最近 6 个 session、归一化状态和年龄
+- 实时显示最近 6 个 session、归一化状态、年龄、累计 token 数和最近一次请求 TTFT
 - 展示状态统计、最近 hook 事件和原始 snapshot
 - 前端每 2 秒请求 `/api/state`，不依赖额外前端构建工具
 - `/healthz` 可用于 launchd/systemd 健康检查

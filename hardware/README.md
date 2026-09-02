@@ -33,10 +33,10 @@ PlatformIO 工程，使用 TFT_eSPI 渲染 320×240 横屏界面，不依赖 LVG
 | VCC | 3V3 | 禁止 5V 逻辑直连 |
 | GND | GND | 共地 |
 | SCL/SCK | GPIO4 | SPI clock |
-| SDA/MOSI | GPIO6 | SPI data |
+| SDA/MOSI | GPIO3 | SPI data |
 | CS | GPIO7 | 片选 |
-| DC | GPIO2 | 数据/命令 |
-| RES/RST | GPIO3 | 复位 |
-| BL/LED | GPIO10 | 背光，可改为常亮 |
+| DC | GPIO6 | 数据/命令 |
+| RES/RST | GPIO9 | 复位 |
+| BL/LED | GPIO5 | 背光，可改为常亮 |
 
 不同 ESP32-C3 SuperMini 和 ST7789 模块的引脚标注可能不同，以上是代码默认模板，首次上电前必须核对实物。

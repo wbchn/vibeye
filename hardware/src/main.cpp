@@ -1,4 +1,8 @@
 #include <Arduino.h>
+// 针对部分 ESP32 Core 版本，开启 USB_CDC 后需要显式引入 HWCDC
+#if ARDUINO_USB_CDC_ON_BOOT
+#include <HWCDC.h>
+#endif
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
 #include <TFT_eSPI.h>
@@ -264,8 +268,17 @@ void setup() {
   delay(100);
   pinMode(VIBEYE_TFT_BL, OUTPUT);
   digitalWrite(VIBEYE_TFT_BL, VIBEYE_TFT_BACKLIGHT_ACTIVE_HIGH ? HIGH : LOW);
+  
+  pinMode(UP_BUTTON_PIN, INPUT_PULLUP);
+  pinMode(OK_BUTTON_PIN, INPUT_PULLUP);
+  pinMode(DOWN_BUTTON_PIN, INPUT_PULLUP);
+
   tft.init();
   tft.setRotation(VIBEYE_TFT_ROTATION);
+  // This panel's native scan direction mirrors the landscape X axis. Keep
+  // rotation 1 and flip the corresponding ST7789 row-order bit.
+  tft.writecommand(TFT_MADCTL);
+  tft.writedata(TFT_MAD_MX | TFT_MAD_MY | TFT_MAD_MV | TFT_MAD_COLOR_ORDER);
   lastSnapshotMs = millis();
   drawScreen();
   mqtt.setServer(VIBEYE_MQTT_HOST, VIBEYE_MQTT_PORT);

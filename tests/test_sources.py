@@ -15,7 +15,6 @@ def test_collect_files(tmp_path):
     assert result[0].status == "working"
     assert result[0].cwd == "/tmp"
 
-
 def test_collects_codex_token_usage_and_ttft_from_session(tmp_path):
     sessions = tmp_path / "sessions"; sessions.mkdir()
     (sessions / "a.jsonl").write_text("\n".join([
@@ -38,3 +37,26 @@ def test_collects_codex_token_usage_and_ttft_from_session(tmp_path):
         "ttft_ms": 250,
         "turn_duration_ms": 900,
     }
+
+    assert session["token_count"] == 130
+    assert session["ttft_ms"] == 250
+
+def test_collects_paseo_agents_for_any_provider(tmp_path):
+    agents = tmp_path / "paseo" / "agents" / "workspace"
+    agents.mkdir(parents=True)
+    (agents / "pi.json").write_text(json.dumps({
+        "id": "pi-agent", "provider": "pi", "title": "Pi task", "cwd": "/pi",
+        "lastStatus": "running", "updatedAt": "2026-01-01T00:00:01Z",
+    }))
+    (agents / "opencode.json").write_text(json.dumps({
+        "id": "opencode-agent", "provider": "opencode", "title": "OpenCode task", "cwd": "/open",
+        "lastStatus": "idle", "requiresAttention": True, "attentionReason": "Permission approval required",
+        "updatedAt": "2026-01-01T00:00:02Z",
+    }))
+    cfg = {"max_sessions": 6, "sources": {"paseo_agents_glob": str(tmp_path / "paseo" / "agents" / "**" / "*.json")}}
+    result = collect_files(cfg)
+    by_id = {session.id: session for session in result}
+    assert by_id["paseo:pi-agent"].source == "[PI]"
+    assert by_id["paseo:pi-agent"].status == "working"
+    assert by_id["paseo:opencode-agent"].source == "[OC]"
+    assert by_id["paseo:opencode-agent"].status == "waiting_permission"

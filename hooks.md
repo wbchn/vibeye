@@ -58,4 +58,31 @@ tail -1 ~/.vibeye/events.jsonl
 
 ## Claude Code
 
-Claude Code 可使用同一个 `agent_hook.py`，参数改为 `claude`。不同版本的 hook 输入字段可能变化；归一化器会检查 `status/type/event/detail/message/notification_type`，未知字段会落为 `unknown`，不会导致服务退出。
+在 `~/.claude/settings.json` 的相应事件中增加同样的命令，将参数改为 `claude`。建议挂载：`UserPromptSubmit`、`Notification`、`Stop`、`StopFailure`、`SessionEnd`。
+
+不同版本 hook 输入字段可能变化，因此归一化器同时检查 `status/type/event/detail/message/notification_type`，未知字段会落到 `unknown`，不会导致服务退出。
+
+## 一键安装
+
+在仓库目录执行：
+
+```bash
+./install_hooks.sh
+```
+
+脚本会将适配器安装到 `~/.vibeye/scripts/agent_hook.py`，创建权限为 `0600` 的事件 spool，并在检测到 `~/.codex` 或 `~/.claude` 时幂等合并配置。已有配置会先生成带时间戳的 `.bak` 备份；重复执行不会添加重复命令。
+
+## OpenCode 和 Pi
+
+目前 OpenCode 和 Pi 没有与 Codex/Claude Code 相同的稳定、声明式全局 hook 配置文件可供本适配器直接安装。两者通常通过插件/扩展 API 接收生命周期事件：需要实时 hook 时应编写对应插件/扩展，将事件 JSON 通过 stdin 或直接追加到 `~/.vibeye/events.jsonl`；Paseo agent 状态仍可由 Vibeye 的文件采集器自动读取。安装脚本因此不会修改 OpenCode 或 Pi 的配置。
+
+## Paseo
+
+Paseo 提供 `~/.paseo/config.json` 中的 `daemon.enableTerminalAgentHooks` 开关。安装脚本检测到该配置时会将其设为 `true`，并在修改前生成备份。该开关启用的是 Paseo 原生 terminal-agent 生命周期事件，不会向 Paseo 注册额外外部命令；Vibeye 仍通过 Paseo agent 状态文件采集事件。
+
+## 生产建议
+
+- spool 使用 `0600` 权限，并通过 systemd/launchd 守护服务。
+- MQTT 认证、TLS、`client_id` 和 LWT 应放入配置文件之外的权限受控配置。
+- hook 事件只发布增量；屏幕断线重连后从 retained `snapshot` 恢复。
+- 屏幕端按 `status` 做颜色/图标映射，不解析 `detail` 文本。

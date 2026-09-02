@@ -53,7 +53,6 @@ def _session_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             metrics["turn_duration_ms"] = duration_ms
     return metrics
 
-
 def _session_from_file(path, source):
     rows = _read_jsonl(path)
     if not rows: return None
@@ -73,7 +72,57 @@ def _session_from_file(path, source):
             if role == "user" and not title: title = text.strip().splitlines()[0][:120]
         patch = event_to_patch(row)
         if patch["status"] != "unknown": state, detail = patch["status"], patch["detail"]
-    return Session(sid, source, title, cwd, state, latest or now_iso(), detail, metrics=_session_metrics(rows)).normalized()
+    metrics = _session_metrics(rows)
+    usage = metrics.get("usage") or {}
+    return Session(sid, source, title, cwd, state, latest or now_iso(), detail,
+                   metrics=metrics,
+                   token_count=usage.get("total_tokens"),
+                   ttft_ms=metrics.get("ttft_ms")).normalized()
+
+def _paseo_status(agent):
+    attention = str(agent.get("attentionReason") or "")
+    if agent.get("requiresAttention"):
+        status = event_to_patch({"detail": attention})["status"]
+        return (status if status != "unknown" else "waiting_user"), attention or "attention required"
+
+    lifecycle = str(agent.get("lastStatus") or "idle").lower()
+    status = {
+        "running": "working",
+        "working": "working",
+        "waiting_user": "waiting_user",
+        "waiting_permission": "waiting_permission",
+        "completed": "completed",
+        "failed": "failed",
+        "idle": "idle",
+    }.get(lifecycle, "unknown")
+    return status, lifecycle
+
+def _paseo_source(provider):
+    labels = {"codex": "CDX", "claude": "CC", "opencode": "OC", "pi": "PI"}
+    return "[" + labels.get(provider, provider.upper()[:4]) + "]"
+
+def _session_from_paseo_file(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            agent = json.load(f)
+    except (OSError, IOError, ValueError):
+        return None
+
+    agent_id = str(agent.get("id") or "")
+    if not agent_id:
+        return None
+    provider = str(agent.get("provider") or "paseo").lower()
+    status, detail = _paseo_status(agent)
+    updated_at = agent.get("lastActivityAt") or agent.get("updatedAt") or agent.get("createdAt") or now_iso()
+    return Session(
+        "paseo:" + agent_id,
+        _paseo_source(provider),
+        str(agent.get("title") or ""),
+        str(agent.get("cwd") or ""),
+        status,
+        str(updated_at),
+        detail,
+    ).normalized()
 
 def collect_files(config) -> List[Session]:
     sources = config["sources"]
@@ -86,6 +135,10 @@ def collect_files(config) -> List[Session]:
         if s: candidates.append(s)
     for path in glob.glob(os.path.expanduser(sources.get("claude_sessions_glob", ""))):
         s = _session_from_file(path, "claude")
+        if s: candidates.append(s)
+    paseo_agents_glob = os.path.expanduser(sources.get("paseo_agents_glob", ""))
+    for path in glob.glob(paseo_agents_glob, recursive=True):
+        s = _session_from_paseo_file(path)
         if s: candidates.append(s)
     merged = {}
     for s in candidates:
