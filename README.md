@@ -42,3 +42,22 @@ python3 -m vibeye_agent --config config.example.json --dry-run --once
 服务同时会轮询 session 文件，hook 则写入 spool 后由服务实时消费。轮询是兜底机制，避免某个 CLI 版本没有提供完整 hook 事件。
 
 > 示例配置默认使用 EMQX 公共 Broker：`broker.emqx.io:1883`，匿名明文连接。请修改 `device_id` 和 `mqtt.topic_prefix`，避免与其他设备 topic 冲突；不要在公共 Broker 上传输敏感内容。生产环境应切换到自建 Broker，并启用 TLS、认证和 ACL。
+
+## 调试页
+
+服务启动后默认监听 `http://127.0.0.1:8765/`：
+
+- 实时显示最近 6 个 session、归一化状态和年龄
+- 展示状态统计、最近 hook 事件和原始 snapshot
+- 前端每 2 秒请求 `/api/state`，不依赖额外前端构建工具
+- `/healthz` 可用于 launchd/systemd 健康检查
+
+可在配置中关闭或修改监听地址：
+
+```json
+"debug": {"enabled": true, "host": "127.0.0.1", "port": 8765}
+```
+
+## 硬件端
+
+ESP32-C3 SuperMini + ST7789 的 PlatformIO 工程位于 [hardware](/Users/wbchn/vibeye/hardware)，当前仅完成代码框架和协议接入，未要求本机编译。硬件端默认订阅 retained `snapshot`，具体接线和引脚见 [hardware/README.md](/Users/wbchn/vibeye/hardware/README.md)。

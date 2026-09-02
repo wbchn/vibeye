@@ -2,3 +2,6 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .venv/
+hardware/.pio/
+hardware/.idea/
+hardware/include/secrets.h
