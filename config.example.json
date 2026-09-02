@@ -1,0 +1,24 @@
+{
+  "device_id": "host-01",
+  "max_sessions": 6,
+  "poll_interval_s": 2,
+  "mqtt": {
+    "host": "broker.emqx.io",
+    "port": 1883,
+    "username": null,
+    "password": null,
+    "topic_prefix": "vibeye/host-01",
+    "qos": 1
+  },
+  "sources": {
+    "codex_index": "~/.codex/session_index.jsonl",
+    "codex_sessions_dir": "~/.codex/archived_sessions",
+    "claude_sessions_glob": "~/.claude/projects/*/*.jsonl",
+    "hook_spool": "~/.vibeye/events.jsonl"
+  },
+  "debug": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 8765
+  }
+}
