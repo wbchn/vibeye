@@ -14,11 +14,11 @@
 
 ### MQTT
 
-默认前缀 `vibeye/agents`：
+默认前缀 `vibeye/host-01`（实际以配置为准）：
 
-- `vibeye/agents/snapshot`：保留最新全量快照，屏幕只需订阅此主题
-- `vibeye/agents/event`：增量状态变化和 hook 事件
-- `vibeye/agents/availability`：`online` / `offline`，遗嘱消息
+- `vibeye/host-01/snapshot`：保留最新全量快照，屏幕只需订阅此主题
+- `vibeye/host-01/event`：增量状态变化和 hook 事件
+- `vibeye/host-01/availability`：`online` / `offline`，遗嘱消息
 
 快照结构固定为：
 
@@ -60,4 +60,13 @@ python3 -m vibeye_agent --config config.example.json --dry-run --once
 
 ## 硬件端
 
-ESP32-C3 SuperMini + ST7789 的 PlatformIO 工程位于 [hardware](/Users/wbchn/vibeye/hardware)，当前仅完成代码框架和协议接入，未要求本机编译。硬件端默认订阅 retained `snapshot`，具体接线和引脚见 [hardware/README.md](/Users/wbchn/vibeye/hardware/README.md)。
+ESP32-C3 SuperMini + ST7789 的 PlatformIO 工程位于 [hardware](/Users/wbchn/vibeye/hardware)，当前为 320×240 横屏显示，支持隔行背景、等待状态单行慢闪和右侧按键图标栏。硬件端默认订阅 retained `snapshot`，具体接线和引脚见 [hardware/README.md](/Users/wbchn/vibeye/hardware/README.md)。
+
+## 文档
+
+- [系统架构](docs/ARCHITECTURE.md)
+- [配置说明](docs/CONFIGURATION.md)
+- [运维与排障](docs/OPERATIONS.md)
+- [TFT 显示协议](DISPLAY_PROTOCOL.md)
+- [Hook 接入](hooks.md)
+- [硬件说明](hardware/README.md)
