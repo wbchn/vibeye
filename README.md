@@ -23,7 +23,7 @@
 快照结构固定为：
 
 ```json
-{"schema":1,"device_id":"host","generated_at":"...","sessions":[{"id":"...","source":"codex","status":"waiting_permission","title":"...","cwd":"...","updated_at":"...","detail":"...","age_s":12}]}
+{"schema":1,"device_id":"host","generated_at":"...","sessions":[{"id":"...","source":"codex","status":"waiting_permission","title":"...","cwd":"...","updated_at":"...","detail":"...","metrics":{"usage":{"total_tokens":46138},"last_usage":{"total_tokens":15738},"ttft_ms":3256},"age_s":12}]}
 ```
 
 ## 运行
@@ -39,7 +39,7 @@ python3 -m vibeye_agent --config config.example.json
 python3 -m vibeye_agent --config config.example.json --dry-run --once
 ```
 
-服务同时会轮询 session 文件，hook 则写入 spool 后由服务实时消费。轮询是兜底机制，避免某个 CLI 版本没有提供完整 hook 事件。
+服务同时轮询 session 文件和本地 hook spool，并通过 MQTT 发布状态。Hook 仅提供生命周期事件；Codex 的 token usage、TTFT 等指标从 session JSONL 读取。轮询 session 文件也是 hook 字段变化时的兜底机制。Codex hook 可通过 `python3 -m vibeye_agent hooks install` 安全安装。
 
 > 示例配置默认使用 EMQX 公共 Broker：`broker.emqx.io:1883`，匿名明文连接。请修改 `device_id` 和 `mqtt.topic_prefix`，避免与其他设备 topic 冲突；不要在公共 Broker 上传输敏感内容。生产环境应切换到自建 Broker，并启用 TLS、认证和 ACL。
 

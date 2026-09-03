@@ -14,3 +14,27 @@ def test_collect_files(tmp_path):
     assert len(result) == 1
     assert result[0].status == "working"
     assert result[0].cwd == "/tmp"
+
+
+def test_collects_codex_token_usage_and_ttft_from_session(tmp_path):
+    sessions = tmp_path / "sessions"; sessions.mkdir()
+    (sessions / "a.jsonl").write_text("\n".join([
+        json.dumps({"type": "session_meta", "payload": {"session_id": "a"}, "timestamp": "2026-01-01T00:00:00Z"}),
+        json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": {"input_tokens": 120, "cached_input_tokens": 20, "output_tokens": 30, "reasoning_output_tokens": 5, "total_tokens": 130},
+            "last_token_usage": {"input_tokens": 70, "output_tokens": 30, "total_tokens": 80},
+            "model_context_window": 258400,
+        }}, "timestamp": "2026-01-01T00:00:01Z"}),
+        json.dumps({"type": "event_msg", "payload": {"type": "task_complete", "duration_ms": 900, "time_to_first_token_ms": 250}, "timestamp": "2026-01-01T00:00:02Z"}),
+    ]))
+    cfg = {"max_sessions": 6, "sources": {"codex_index": str(tmp_path / "missing"), "codex_sessions_dir": str(sessions), "claude_sessions_glob": str(tmp_path / "none"), "hook_spool": str(tmp_path / "spool")}}
+
+    session = collect_files(cfg)[0].public()
+
+    assert session["metrics"] == {
+        "usage": {"input_tokens": 120, "cached_input_tokens": 20, "output_tokens": 30, "reasoning_output_tokens": 5, "total_tokens": 130},
+        "last_usage": {"input_tokens": 70, "output_tokens": 30, "total_tokens": 80},
+        "context_window": 258400,
+        "ttft_ms": 250,
+        "turn_duration_ms": 900,
+    }

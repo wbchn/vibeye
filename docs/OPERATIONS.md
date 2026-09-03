@@ -28,6 +28,15 @@ curl http://127.0.0.1:8765/api/state
 
 ## 检查 Hook
 
+推荐通过安装器接入，它会和已有 Paseo 等 hook 共存：
+
+```bash
+python3 -m vibeye_agent hooks install
+python3 -m vibeye_agent hooks status
+```
+
+直接验证 adapter：
+
 ```bash
 printf '%s\n' '{"session_id":"demo","type":"PermissionRequest"}' \
   | VIBEYE_SOURCE=codex ./scripts/agent_hook.py codex
@@ -35,7 +44,7 @@ printf '%s\n' '{"session_id":"demo","type":"PermissionRequest"}' \
 tail -1 ~/.vibeye/events.jsonl
 ```
 
-若 spool 不增长，检查目录权限和 hook 命令路径。Hook 进程不需要 MQTT 网络权限。
+若 spool 不增长，先确认 `installed_events` 包含五个 Codex 事件；不要手工覆盖 `~/.codex/hooks.json`，以免移除 Paseo 等已有 hook。
 
 ## 常见问题
 

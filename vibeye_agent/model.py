@@ -1,4 +1,4 @@
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 
@@ -25,6 +25,7 @@ class Session:
     updated_at: str = ""
     detail: str = ""
     status_at: str = ""
+    metrics: Dict[str, Any] = field(default_factory=dict)
 
     def normalized(self):
         if self.status not in STATUSES:
@@ -35,4 +36,6 @@ class Session:
         d = asdict(self)
         d["age_s"] = max(0, int((datetime.now(timezone.utc) - (parse_time(self.updated_at) or datetime.now(timezone.utc)).astimezone(timezone.utc)).total_seconds()))
         d.pop("status_at", None)
+        if not d["metrics"]:
+            d.pop("metrics")
         return d

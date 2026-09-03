@@ -1,5 +1,5 @@
 import glob, json, os
-from typing import Dict, List
+from typing import Any, Dict, List, Optional
 from .model import Session, now_iso
 from .normalize import event_to_patch
 
@@ -13,6 +13,46 @@ def _read_jsonl(path, limit=5000):
         try: out.append(json.loads(line))
         except ValueError: continue
     return out
+
+_USAGE_FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
+
+
+def _number(value: Any) -> Optional[int]:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _usage(value: Any) -> Dict[str, int]:
+    if not isinstance(value, dict):
+        return {}
+    return {key: number for key in _USAGE_FIELDS if (number := _number(value.get(key))) is not None}
+
+
+def _session_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Read Codex's optional token_count/task_complete events.
+
+    Hooks currently carry lifecycle data only; session JSONL is the source of
+    token usage and TTFT. Missing fields are intentionally omitted so this
+    remains compatible with CLI/Desktop versions that do not emit them.
+    """
+    metrics: Dict[str, Any] = {}
+    for row in rows:
+        payload = row.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        info = payload.get("info")
+        if isinstance(info, dict):
+            if usage := _usage(info.get("total_token_usage")):
+                metrics["usage"] = usage
+            if usage := _usage(info.get("last_token_usage")):
+                metrics["last_usage"] = usage
+            if (context_window := _number(info.get("model_context_window"))) is not None:
+                metrics["context_window"] = context_window
+        if (ttft_ms := _number(payload.get("time_to_first_token_ms"))) is not None:
+            metrics["ttft_ms"] = ttft_ms
+        if (duration_ms := _number(payload.get("duration_ms"))) is not None:
+            metrics["turn_duration_ms"] = duration_ms
+    return metrics
+
 
 def _session_from_file(path, source):
     rows = _read_jsonl(path)
@@ -33,7 +73,7 @@ def _session_from_file(path, source):
             if role == "user" and not title: title = text.strip().splitlines()[0][:120]
         patch = event_to_patch(row)
         if patch["status"] != "unknown": state, detail = patch["status"], patch["detail"]
-    return Session(sid, source, title, cwd, state, latest or now_iso(), detail).normalized()
+    return Session(sid, source, title, cwd, state, latest or now_iso(), detail, metrics=_session_metrics(rows)).normalized()
 
 def collect_files(config) -> List[Session]:
     sources = config["sources"]

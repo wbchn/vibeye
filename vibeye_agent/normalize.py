@@ -3,7 +3,7 @@ from typing import Any, Dict, Optional
 from .model import now_iso
 
 PERMISSION_RE = re.compile(r"permission|approval|authorize|授权|确认|批准", re.I)
-USER_RE = re.compile(r"user.?input|input.?required|ask.?user|等待.*输入|需要.*输入", re.I)
+USER_RE = re.compile(r"user.?input|input.?required|ask.?user|user.?prompt|prompt.?submit|等待.*输入|需要.*输入", re.I)
 FAIL_RE = re.compile(r"fail|error|异常|失败", re.I)
 DONE_RE = re.compile(r"complete|finish|stop|done|success|完成|结束", re.I)
 WORK_RE = re.compile(r"start|tool|command|exec|reason|work|处理中|运行", re.I)
