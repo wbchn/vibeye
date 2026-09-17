@@ -1,22 +1,36 @@
-# 配置说明
+# 配置说明（v2）
 
-复制并修改 `config.example.json`，启动时通过 `--config` 指定。
+复制 `config.example.json` 为被 Git 忽略的本地配置。示例地址是局域网占位符，不提供公共匿名 Broker 默认值。
 
-| 字段 | 默认值 | 说明 |
+| 字段 | 默认/示例 | 说明 |
 |---|---|---|
-| `device_id` | `host-01` | 设备标识，建议每台主机唯一 |
-| `max_sessions` | `6` | 发布的最大 session 数 |
-| `poll_interval_s` | `2` | 文件兜底轮询周期 |
-| `mqtt.host` | `broker.emqx.io` | EMQX 公共 Broker |
-| `mqtt.port` | `1883` | 明文 MQTT 端口 |
-| `mqtt.topic_prefix` | `vibeye/host-01` | 设备独立 topic 前缀 |
-| `mqtt.qos` | `1` | 发布 QoS |
-| `sources.codex_index` | `~/.codex/session_index.jsonl` | Codex session 索引 |
-| `sources.codex_sessions_dir` | `~/.codex/archived_sessions` | Codex session 文件目录 |
-| `sources.claude_sessions_glob` | `~/.claude/projects/*/*.jsonl` | Claude Code session 文件匹配式 |
-| `sources.paseo_agents_glob` | `~/.paseo/agents/**/*.json` | Paseo agent 状态文件匹配式；自动支持 Codex、Pi、OpenCode 等 provider，来源显示为 `[CDX]`、`[PI]`、`[OC]` |
-| `sources.hook_spool` | `~/.vibeye/events.jsonl` | Hook 事件 spool |
-| `debug.host` | `127.0.0.1` | 调试页监听地址 |
-| `debug.port` | `8765` | 调试页监听端口 |
+| `host_id` | `work-mac` | MQTT host topic 的稳定标识 |
+| `max_sessions` | `6` | 固件协议上限也是 6 |
+| `retention_hours` | `24` | 过旧 session 不发布 |
+| `poll_interval_s` | `2` | 文件 Adapter 轮询间隔 |
+| `heartbeat_interval_s` | `15` | host heartbeat 间隔 |
+| `snapshot_max_bytes` | `8192` | 序列化后硬上限 |
+| `mqtt.host` / `port` | 局域网地址 / `8883` | 用户已有 Broker |
+| `mqtt.username` / `password` | 无默认 | 建议为 host 创建独立 ACL 凭据 |
+| `mqtt.tls.enabled` | `true` | 生产使用 TLS；明文仅限可信局域网 |
+| `mqtt.tls.ca_file` | 本地 CA 路径 | 不得提交私钥和凭据 |
+| `sources.*` | 用户目录下的状态文件 | 只在上位机本地读取 |
+| `debug.host` | `127.0.0.1` | 除非理解风险，否则不要改成公网监听 |
 
-公共 Broker 为匿名明文环境：必须修改 `device_id` 和 `topic_prefix`，不要发送源码、凭据或敏感提示词。生产环境使用自建 EMQX、TLS、用户名密码和 ACL。
+## 设备配置
+
+首次启动时连接 `Vibeye-xxxxxx` 临时 AP，通过 captive portal 配置 Wi-Fi、Broker、TLS、MQTT 用户名/密码、订阅的 `host_id`、设备名和 POSIX 时区。密码字段永远为空白，不会在页面或串口回显。
+
+固件启用 TLS 时必须在 `hardware/include/config.h` 的 `VIBEYE_MQTT_CA_CERT` 中打包 CA。没有 CA 时设备拒绝建立 TLS 连接并显示 `TLS CA missing`，不会静默降级为明文或跳过证书校验。
+
+按住上、下键 8 秒进入清除网络配置页面，再按确认键才会清除；上/下键取消。
+
+## v1 → v2
+
+v2 是破坏性升级，不做运行时双协议兼容：
+
+1. 将顶层 `device_id` 改为 `host_id`。
+2. 删除 `mqtt.topic_prefix`、`publish_root_snapshot` 和 `mqtt.qos`。
+3. 配置私有 Broker 与 ACL；host 只发布 `vibeye/v2/hosts/{host_id}/#`，设备只发布自己的 device topic并订阅指定 host。
+4. 刷写 v2 固件并通过 portal 配置相同的 `host_id`。
+5. 确认 v2 正常后，再删除 Broker 上残留的 v1 retained 消息。

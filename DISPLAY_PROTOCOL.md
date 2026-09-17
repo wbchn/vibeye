@@ -1,82 +1,54 @@
-# TFT 显示协议
+# Vibeye MQTT 显示协议 v2
 
-## 屏幕形态
-
-硬件屏幕为 **320×240 横屏 ST7789**。右侧预留约 36 px 的按键图标栏，主内容区宽度约 284 px。
+## Topics
 
 ```text
-┌────────────────────────────────┬─────┐
-│ VIBEYE       MQTT ●            │  ▲  │
-│────────────────────────────────│     │
-│ ● AUTH  session title      12s │     │
-│ ● USER  session title      35s │     │
-│ ● RUN   session title      48s │  ●  │
-│ ● DONE  session title       2m │     │
-│ ● FAIL  session title       4m │     │
-│ ● IDLE  session title       8m │     │
-│────────────────────────────────│     │
-│ S 6/6       MQTT online        │  ▼  │
-└────────────────────────────────┴─────┘
+vibeye/v2/hosts/{host_id}/availability      retained QoS 1
+vibeye/v2/hosts/{host_id}/heartbeat         non-retained QoS 0
+vibeye/v2/hosts/{host_id}/snapshot          retained QoS 1
+vibeye/v2/hosts/{host_id}/event             non-retained QoS 1
+vibeye/v2/devices/{device_id}/availability  retained QoS 1
+vibeye/v2/devices/{device_id}/telemetry     non-retained QoS 0
 ```
 
-- 顶部约 27 px：设备名、MQTT 状态、快照年龄。
-- 中部 6 行，每行约 28 px：状态、标题、来源、年龄。
-- 底部显示 session 数量和 MQTT 状态。
-- 右侧按键栏仅显示图形：上、确认、下，不参与 session 内容刷新。
+所有 JSON 消息含 `schema: 2`。设备拒绝未知主版本。Host 与设备分别拥有 LWT；设备在 45 秒没有 heartbeat 后标记 host stale。
 
-## 颜色与状态
+## Snapshot
 
-颜色只由 `status` 决定，不由文本猜测：
+retained snapshot 是唯一恢复源，最大 8192 bytes。revision 对同一 host 单调递增；设备忽略不大于已应用 revision 的快照。
 
-| 状态 | 状态色 | 显示策略 |
-|---|---|---|
-| `working` | 蓝/青 | 稳定显示 |
-| `waiting_user` | 黄 | 黑色与暗黄棕色慢闪 |
-| `waiting_permission` | 红 | 黑色与暗红棕色慢闪，优先级最高 |
-| `completed` | 绿 | 稳定显示 |
-| `failed` | 紫 | 稳定显示；可由 event 触发短暂提醒 |
-| `idle` | 灰 | 稳定显示 |
-| `unknown` | 深灰 | 降级显示 |
-
-等待状态采用**单行局部刷新**，半周期约 800 ms，完整周期约 1.6 s。只刷新对应 session 行，不进行整屏闪烁。
-
-列表使用黑色和深蓝灰色隔行背景。等待状态闪烁时，使用低亮度黄棕/红棕背景，确保白色标题仍有足够对比度。
-
-## 刷新策略
-
-1. 收到 retained `snapshot` 后更新内存模型，整屏重绘一次。
-2. session age 每秒更新，仅重绘 session 行和顶部快照年龄。
-3. 等待状态每 800 ms 切换一次背景，仅重绘等待状态所在行。
-4. MQTT callback 只更新模型并设置刷新标志，实际绘制在主循环执行。
-5. 右侧按键图标栏只在初始化或布局变化时重绘。
-
-## 订阅策略
-
-1. 订阅 `vibeye/host-01/availability`，收到 `offline` 显示离线。
-2. 订阅 retained `vibeye/host-01/snapshot`，启动和重连立即恢复界面。
-3. 订阅 `vibeye/host-01/event`，用于状态变化时触发短暂提醒；event 丢失不影响状态恢复。
-4. 使用 QoS 1；快照 retained，event 不 retained。
-
-## 按键图标约定
-
-右侧从上到下固定为：
-
-```text
-▲  上一项/向上滚动
-●  确认/进入详情
-▼  下一项/向下滚动
+```json
+{
+  "schema": 2,
+  "revision": 123,
+  "host_id": "work-mac",
+  "generated_at": "2026-09-17T10:00:00Z",
+  "sessions": [{
+    "id": "40f1d243a6bf64ea9190",
+    "provider": "codex",
+    "status": "waiting_user",
+    "attention": true,
+    "stale": false,
+    "display_title": "重构状态采集",
+    "project": "vibeye",
+    "activity": "waiting for input",
+    "observed_at": "2026-09-17T09:59:58Z",
+    "metrics": {"tokens": 12000, "context_pct": 41}
+  }],
+  "usage": {"codex": {"state": "unavailable"}}
+}
 ```
 
-当前版本只实现图标栏显示，实际 GPIO 按键引脚应在 `board_pins.h` 中按实物接线补充。涉及授权的确认动作应使用二次确认或长按，避免误授权。
+状态枚举：`working`、`waiting_user`、`waiting_permission`、`completed`、`failed`、`idle`、`unknown`。`stale` 独立于状态。
 
-## 状态优先级
+## Event 与顺序
 
-屏幕告警排序建议：
+event 含 `event_id`、`revision`、`session_id`、`status`、`occurred_at`。event 只触发约 3 秒覆盖提醒，不写入持久状态；重复或旧 revision 被忽略，最终显示总是由 snapshot 决定。
 
-`waiting_permission` > `waiting_user` > `failed` > `working` > `completed` > `idle`。
+## 隐私和尺寸
 
-上位机仍按更新时间保留最近 6 个 session，屏幕端按状态优先级排序显示。
-
-## 版本兼容
-
-`schema` 当前为 `1`。新增字段只追加，不改变既有字段含义；状态枚举新增时，屏幕端应降级显示为灰色 `unknown`。
+- `display_title` 最多 48 个 Unicode code point，`project` 最多 24 个。
+- session ID 是 host 范围内的不可逆摘要。
+- activity 来自固定允许列表，不包含原始工具参数。
+- 不传输绝对路径、完整提示词、Broker/Codex 凭据。
+- 超限时先移除 metrics，再缩短标题，最后减少 session；绝不发送截断 JSON。

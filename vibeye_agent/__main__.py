@@ -16,6 +16,7 @@ def _hook_parser(subparsers):
     hooks.add_argument("action", choices=("install", "status", "uninstall"))
     hooks.add_argument("--hooks-path", type=Path, help="override ~/.codex/hooks.json")
     hooks.add_argument("--spool-path", type=Path, help="override ~/.vibeye/events.jsonl")
+    hooks.add_argument("--hook-script", type=Path, help="override hook adapter path")
 
 
 def main():
@@ -29,7 +30,7 @@ def main():
 
     if args.command == "hooks":
         if args.action == "install":
-            changed, backup = install_hooks(Path(__file__).resolve().parent.parent, args.hooks_path, args.spool_path)
+            changed, backup = install_hooks(Path(__file__).resolve().parent.parent, args.hooks_path, args.spool_path, args.hook_script)
             print(json.dumps({"changed": changed, "backup": str(backup) if backup else None, **hook_status(args.hooks_path, args.spool_path)}, ensure_ascii=False))
         elif args.action == "uninstall":
             changed, backup = uninstall_hooks(args.hooks_path)
@@ -41,7 +42,8 @@ def main():
     with open(args.config, encoding="utf-8") as f:
         cfg = json.load(f)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    monitor = Monitor(cfg, Publisher(cfg.get("mqtt", {}), args.dry_run))
+    host_id = str(cfg.get("host_id") or cfg.get("device_id") or "host")
+    monitor = Monitor(cfg, Publisher(cfg.get("mqtt", {}), host_id, args.dry_run))
     debug = cfg.get("debug", {})
     if debug.get("enabled", True):
         start_debug_server(monitor, debug)

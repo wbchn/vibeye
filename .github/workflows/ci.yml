@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pytest
+      - run: sudo apt-get update && sudo apt-get install -y mosquitto
+      - run: python -m pytest
+      - run: python -m vibeye_agent --config config.example.json --dry-run --once
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install platformio
+      - run: pio run -d hardware
+      - run: python scripts/make_firmware_manifest.py hardware/.pio/build/esp32-c3-supermini/firmware.bin --version 2.0.0 --output hardware/.pio/build/esp32-c3-supermini/manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibeye-esp32-c3-supermini
+          path: |
+            hardware/.pio/build/esp32-c3-supermini/firmware.bin
+            hardware/.pio/build/esp32-c3-supermini/manifest.json

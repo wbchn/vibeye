@@ -1,80 +1,61 @@
-# Vibeye Agent Monitor
+# Vibeye 状态屏＋桌宠
 
-面向 240x320 TFT 状态屏的本机上位机 MVP：采集 Codex、Claude Code 和 Paseo 管理的 agent 最近 6 个 session，归一化状态后通过 MQTT 发布。Paseo 数据源自动支持 Codex、Pi、OpenCode 等 provider。
+Vibeye 是面向 Codex 多任务工作的只读 IoT 状态终端。上位机从 Hook 和本地 rollout JSONL 推导状态，经隐私投影发布到用户已有的私有 MQTT Broker；ESP32-C3 + ST7789 通过 Wi-Fi 显示最近六个任务、详情、attention 提醒和桌宠状态。
 
-## 状态模型
+运行时不使用 BLE 或 USB 数据链路。USB 仅用于供电、烧录和串口诊断。项目不安装 Broker，也不把 Codex、Wi-Fi 或 MQTT 凭据传给设备之外的目标。
 
-- `working`：模型正在处理、调用工具或执行命令
-- `waiting_user`：等待用户输入
-- `waiting_permission`：等待授权/确认
-- `completed`：最近一次任务已完成
-- `failed`：任务失败
-- `idle`：session 存在但没有活跃任务
-- `unknown`：无法判断
+## 功能
 
-### MQTT
+- Codex Hook、活跃/归档 rollout 和 session 索引的版本化 Adapter
+- 字段级时间合并；同时间 Hook 状态优先
+- JSONL 增量读取、截断/轮转恢复和坏行诊断
+- 24 小时内按注意力优先排序并发布最多六个 session
+- MQTT v2：独立 Host/Device LWT、15 秒 heartbeat、retained snapshot、revision/event 去重
+- 8 KiB 有界、脱敏 payload；不发布绝对路径、工具参数或完整提示词
+- 本地调试 API、诊断页和 MQTT 投影预览
+- 固件 captive portal、NVS、非阻塞重连、LittleFS CRC 缓存
+- 列表、详情、桌宠、按键导航和二次确认配网重置
 
-默认前缀 `vibeye/host-01`（实际以配置为准）：
+规范状态为 `working`、`waiting_user`、`waiting_permission`、`completed`、`failed`、`idle`、`unknown`。`stale` 是独立可信度标志。
 
-- `vibeye/host-01/snapshot`：保留最新全量快照，屏幕只需订阅此主题
-- `vibeye/host-01/event`：增量状态变化和 hook 事件
-- `vibeye/host-01/availability`：`online` / `offline`，遗嘱消息
-
-快照结构固定为：
-
-```json
-{"schema":1,"device_id":"host","generated_at":"...","sessions":[{"id":"...","source":"codex","status":"waiting_permission","title":"...","cwd":"...","updated_at":"...","detail":"...","metrics":{"usage":{"total_tokens":46138},"last_usage":{"total_tokens":15738},"ttft_ms":3256},"age_s":12,"token_count":46138,"ttft_ms":3256}]}
-```
-
-## 运行
+## 上位机快速开始
 
 ```bash
 python3 -m pip install -r requirements.txt
-python3 -m vibeye_agent --config config.example.json
+cp config.example.json config.json
+# 编辑 config.json，使用局域网私有 Broker、TLS、认证和 ACL
+python3 -m vibeye_agent hooks install
+python3 -m vibeye_agent --config config.json
 ```
 
-没有 MQTT broker 时可先运行 `--dry-run` 验证采集：
+不连接 Broker 的一次性检查：
 
 ```bash
-python3 -m vibeye_agent --config config.example.json --dry-run --once
+python3 -m vibeye_agent --config config.json --dry-run --once
 ```
 
-服务同时轮询 session 文件和本地 hook spool，并通过 MQTT 发布状态。Hook 仅提供生命周期事件；Codex 的 token usage、TTFT 等指标从 session JSONL 读取。轮询 session 文件也是 hook 字段变化时的兜底机制。Codex hook 可通过 `python3 -m vibeye_agent hooks install` 安全安装。
+调试接口默认仅监听本机：
 
-安装 Codex/Claude Code hook：
+- `http://127.0.0.1:8765/healthz`
+- `http://127.0.0.1:8765/api/v2/state`
+- `http://127.0.0.1:8765/api/v2/diagnostics`
+
+Codex token/context 指标在 rollout 提供时发布。5 小时/7 天额度只能通过可插拔 `CodexUsageProvider` 接入；默认如实返回 `unavailable`，不抓取凭据或调用未确认稳定的内部接口。
+
+## 构建固件
 
 ```bash
-./install_hooks.sh
+cd hardware
+pio run
+pio run -t upload
 ```
 
-如果检测到 Paseo，脚本也会启用其 `daemon.enableTerminalAgentHooks` 原生开关。
-
-> 示例配置默认使用 EMQX 公共 Broker：`broker.emqx.io:1883`，匿名明文连接。请修改 `device_id` 和 `mqtt.topic_prefix`，避免与其他设备 topic 冲突；不要在公共 Broker 上传输敏感内容。生产环境应切换到自建 Broker，并启用 TLS、认证和 ACL。
-
-## 调试页
-
-服务启动后默认监听 `http://127.0.0.1:8765/`：
-
-- 实时显示最近 6 个 session、归一化状态、年龄、累计 token 数和最近一次请求 TTFT
-- 展示状态统计、最近 hook 事件和原始 snapshot
-- 前端每 2 秒请求 `/api/state`，不依赖额外前端构建工具
-- `/healthz` 可用于 launchd/systemd 健康检查
-
-可在配置中关闭或修改监听地址：
-
-```json
-"debug": {"enabled": true, "host": "127.0.0.1", "port": 8765}
-```
-
-## 硬件端
-
-ESP32-C3 SuperMini + ST7789 的 PlatformIO 工程位于 [hardware](/Users/wbchn/vibeye/hardware)，当前为 320×240 横屏显示，支持隔行背景、等待状态单行慢闪和右侧按键图标栏。硬件端默认订阅 retained `snapshot`，具体接线和引脚见 [hardware/README.md](/Users/wbchn/vibeye/hardware/README.md)。
+首次启动会创建 `Vibeye-xxxxxx` AP。配置 Wi-Fi、Broker、TLS、独立设备凭据和与上位机一致的 `host_id`。详见 [硬件说明](hardware/README.md)。
 
 ## 文档
 
-- [系统架构](docs/ARCHITECTURE.md)
-- [配置说明](docs/CONFIGURATION.md)
-- [运维与排障](docs/OPERATIONS.md)
-- [TFT 显示协议](DISPLAY_PROTOCOL.md)
+- [架构](docs/ARCHITECTURE.md)
+- [配置和 v1→v2 迁移](docs/CONFIGURATION.md)
+- [运维](docs/OPERATIONS.md)
+- [MQTT v2 协议](DISPLAY_PROTOCOL.md)
 - [Hook 接入](hooks.md)
-- [硬件说明](hardware/README.md)

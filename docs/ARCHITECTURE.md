@@ -1,34 +1,37 @@
-# 系统架构
+# Vibeye v2 架构
 
-## 数据流
+Vibeye 的运行数据链路只有 **Wi-Fi + 用户已有的私有 MQTT Broker**。USB 仅供电、烧录和串口诊断；不使用 BLE，也不在项目内安装 Broker。
 
 ```text
-Codex hooks --------┐
-Claude Code hooks --┼--> ~/.vibeye/events.jsonl --> Monitor --> MQTT
-Codex session files-┘                         └--> Debug API/Web
-Claude session files--------------------------┘
-                                                   |
-                                                   v
-                                      ESP32-C3 + ST7789 TFT
+CodexAdapter ─┐
+ClaudeAdapter ├→ ObservationStore → StateReducer → PrivacyProjector
+PaseoAdapter ─┘                                      ├→ Debug API
+                                                     └→ MQTT v2
+                                                            ↓
+Provisioning → NetworkManager → MqttTransport → DeviceStore
+                                                ↓
+                                InputController → ViewModel/UI
 ```
 
-## 组件职责
+## 上位机边界
 
-| 组件 | 文件 | 职责 |
-|---|---|---|
-| Hook adapter | `scripts/agent_hook.py` | 从 stdin 接收 hook JSON，快速追加到 spool |
-| 文件采集器 | `vibeye_agent/sources.py` | 读取 Codex/Claude session 文件、提取 Codex token usage/TTFT，并保留最近 6 条 |
-| 状态归一化 | `vibeye_agent/normalize.py` | 将工具事件映射为固定状态枚举 |
-| 监控器 | `vibeye_agent/daemon.py` | 合并轮询数据与 hook 增量，生成 snapshot |
-| MQTT 发布器 | `vibeye_agent/mqtt_out.py` | 发布 retained snapshot、event 和 LWT |
-| 调试服务 | `vibeye_agent/web.py` | 提供网页、状态 API 和健康检查 |
-| 硬件端 | `hardware/src/main.cpp` | 订阅 MQTT 并渲染 TFT |
+- `adapters.py`：Codex、Claude、Paseo 和 Hook 的版本隔离。JSONL 采用增量游标，识别 inode 替换、文件截断和坏行。
+- `store.py`：按字段时间戳合并观察；同一时间 Hook 高于 rollout，rollout 高于索引。
+- `privacy.py`：生成 MQTT DTO。session ID 使用 host 范围内的 SHA-256 摘要，路径只保留 basename，activity 只来自允许列表。
+- `daemon.py`：24 小时保留、告警优先排序、前六条、revision、event 和 heartbeat。
+- `usage.py`：额度来源的可插拔边界。没有可靠来源时明确返回 `unavailable`，不读取或转发 Codex 凭据。
+- `web.py`：调试 API 使用完整本地状态，默认只监听 `127.0.0.1`。
 
-## 一致性策略
+`snapshot` 是唯一可恢复状态源；`event` 只产生短暂覆盖提醒。`stale` 是数据可信度，不是业务状态。
 
-- `snapshot` 是最终状态来源，使用 retained 发布。
-- `event` 只用于实时提示、闪烁或蜂鸣，不用于恢复状态。
-- Hook 事件先落盘，Broker 故障不会阻塞 CLI。
-- 文件轮询是 hook 缺失或版本字段变化时的兜底。
-- session 以 `id` 去重，按 `updated_at` 倒序保留 6 条。
-- Codex hook 输入不含 token usage/TTFT；`event_msg.token_count` 和 `event_msg.task_complete` 中的可选字段会映射到 `session.metrics`。
+## 固件边界
+
+- `provisioning.cpp`：首次启动 AP/captive portal，NVS 保存配置，页面不回显密码。
+- `network_manager.cpp`：非阻塞 Wi-Fi 指数退避。
+- `mqtt_transport.cpp`：v2 topic、独立设备 LWT、telemetry、host heartbeat。
+- `protocol.cpp`：schema/revision 校验、乱序过滤和 UTF-8 安全裁剪。
+- `device_store.cpp`：LittleFS CRC 缓存和临时文件原子替换。
+- `input_controller.cpp`：防抖、短按、1.5 秒长按和 8 秒组合键。
+- `ui.cpp`：列表、详情、桌宠、attention 覆盖和故障页面。
+
+固件只解析统一 v2 DTO，不解析 provider 原始事件。

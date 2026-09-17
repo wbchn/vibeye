@@ -1,0 +1,20 @@
+#pragma once
+#include <Arduino.h>
+
+enum class InputAction : uint8_t { NONE, UP, DOWN, OK, TOGGLE_PET, ENTER_RESET, CANCEL_RESET, CONFIRM_RESET };
+
+class InputController {
+ public:
+  void begin();
+  InputAction poll(uint32_t now, bool resetPage);
+
+ private:
+  bool stablePressed(uint8_t pin, uint8_t index, uint32_t now);
+  bool raw_[3]{false, false, false};
+  bool stable_[3]{false, false, false};
+  uint32_t changedAt_[3]{0, 0, 0};
+  uint32_t okStarted_ = 0;
+  uint32_t chordStarted_ = 0;
+  bool longSent_ = false;
+  bool chordSent_ = false;
+};

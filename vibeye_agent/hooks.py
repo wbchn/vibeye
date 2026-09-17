@@ -10,7 +10,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-CODEX_EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop")
+CODEX_EVENTS = (
+    "PreToolUse",
+    "PermissionRequest",
+    "PostToolUse",
+    "PreCompact",
+    "PostCompact",
+    "UserPromptSubmit",
+    "SubagentStop",
+    "Stop",
+    "Interrupt",
+    "SessionStart",
+    "SubagentStart",
+    "SessionEnd",
+)
 HOOK_MARKER = "# vibeye-codex-hook"
 
 
@@ -22,8 +35,8 @@ def default_spool_path() -> Path:
     return Path.home() / ".vibeye" / "events.jsonl"
 
 
-def hook_command(project_root: Path, spool_path: Path) -> str:
-    script = project_root.resolve() / "scripts" / "agent_hook.py"
+def hook_command(project_root: Path, spool_path: Path, hook_script: Path | None = None) -> str:
+    script = (hook_script or project_root.resolve() / "scripts" / "agent_hook.py").expanduser().resolve()
     spool = spool_path.expanduser()
     return (
         f'VIBEYE_SOURCE=codex VIBEYE_SPOOL="{spool}" '
@@ -47,7 +60,54 @@ def _load_config(path: Path) -> dict[str, Any]:
 
 
 def _is_vibeye_hook(item: Any) -> bool:
-    return isinstance(item, dict) and HOOK_MARKER in str(item.get("command", ""))
+    if not isinstance(item, dict) or item.get("type") != "command":
+        return False
+    command = str(item.get("command", ""))
+    # The marker identifies current installs. The second check recognizes the
+    # pre-marker shell installer so it can be migrated instead of left inert.
+    return HOOK_MARKER in command or ("agent_hook.py" in command and "VIBEYE_SOURCE=codex" in command)
+
+
+def _is_current_vibeye_hook(item: Any) -> bool:
+    """Only marker-bearing hooks satisfy the current installation contract.
+
+    Markerless commands are still recognized by uninstall/status migration, but
+    are deliberately preserved and do not suppress installation of the current
+    adapter.  This makes upgrades non-destructive and idempotent.
+    """
+    return (
+        isinstance(item, dict)
+        and item.get("type") == "command"
+        and HOOK_MARKER in str(item.get("command", ""))
+    )
+
+
+def _migrate_legacy_events(config: dict[str, Any]) -> bool:
+    """Move the old top-level event arrays into Codex's nested hook schema."""
+    hooks = config.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError("invalid Codex hooks configuration: hooks must be an object")
+    changed = False
+    for event in CODEX_EVENTS:
+        legacy = config.pop(event, None)
+        if legacy is None:
+            continue
+        changed = True
+        if not isinstance(legacy, list):
+            continue
+        entries = hooks.setdefault(event, [])
+        if not isinstance(entries, list):
+            raise ValueError(f"invalid Codex hooks configuration: hooks.{event} must be an array")
+        target = _event_hooks(config, event, create=True)
+        assert target is not None
+        for item in legacy:
+            if isinstance(item, dict) and isinstance(item.get("hooks"), list):
+                for handler in item["hooks"]:
+                    if isinstance(handler, dict) and not any(_is_vibeye_hook(existing) and existing.get("command") == handler.get("command") for existing in target):
+                        target.append(handler)
+            elif isinstance(item, dict) and not any(_is_vibeye_hook(existing) and existing.get("command") == item.get("command") for existing in target):
+                target.append(item)
+    return changed
 
 
 def _event_hooks(config: dict[str, Any], event: str, create: bool = False) -> list[dict[str, Any]] | None:
@@ -116,16 +176,17 @@ def _backup(path: Path) -> Path | None:
     return backup
 
 
-def install(project_root: Path, hooks_path: Path | None = None, spool_path: Path | None = None) -> tuple[bool, Path | None]:
+def install(project_root: Path, hooks_path: Path | None = None, spool_path: Path | None = None,
+            hook_script: Path | None = None) -> tuple[bool, Path | None]:
     hooks_path = (hooks_path or default_hooks_path()).expanduser()
     spool_path = (spool_path or default_spool_path()).expanduser()
     config = _load_config(hooks_path)
-    command = hook_command(project_root, spool_path)
-    changed = False
+    changed = _migrate_legacy_events(config)
+    command = hook_command(project_root, spool_path, hook_script)
     for event in CODEX_EVENTS:
         hooks = _event_hooks(config, event, create=True)
         assert hooks is not None
-        if not any(_is_vibeye_hook(item) for item in hooks):
+        if not any(_is_current_vibeye_hook(item) for item in hooks):
             hooks.append({"type": "command", "command": command, "timeout": 2})
             changed = True
     backup = _backup(hooks_path) if changed else None
@@ -158,12 +219,14 @@ def status(hooks_path: Path | None = None, spool_path: Path | None = None) -> di
     hooks_path = (hooks_path or default_hooks_path()).expanduser()
     spool_path = (spool_path or default_spool_path()).expanduser()
     config = _load_config(hooks_path)
+    legacy_config = _migrate_legacy_events(config)
     events = installed_events(config)
     return {
         "hooks_path": str(hooks_path),
         "spool_path": str(spool_path),
         "installed_events": events,
         "missing_events": [event for event in CODEX_EVENTS if event not in events],
+        "legacy_events_migrated": legacy_config,
         "spool_exists": spool_path.exists(),
         "spool_size": spool_path.stat().st_size if spool_path.exists() else 0,
     }

@@ -1,25 +1,34 @@
 {
-  "device_id": "host-01",
+  "host_id": "work-mac",
   "max_sessions": 6,
+  "retention_hours": 24,
   "poll_interval_s": 2,
+  "heartbeat_interval_s": 15,
+  "snapshot_max_bytes": 8192,
   "mqtt": {
-    "host": "broker.emqx.io",
-    "port": 1883,
-    "username": null,
+    "host": "192.168.1.10",
+    "port": 8883,
+    "username": "vibeye-host-work-mac",
     "password": null,
-    "topic_prefix": "vibeye/host-01",
-    "qos": 1
+    "client_id": "vibeye-host-work-mac",
+    "keepalive_s": 30,
+    "wait_for_publish": true,
+    "publish_timeout_s": 5,
+    "tls": {
+      "enabled": true,
+      "ca_file": "/path/to/local-broker-ca.pem",
+      "cert_file": null,
+      "key_file": null,
+      "insecure": false
+    }
   },
   "sources": {
     "codex_index": "~/.codex/session_index.jsonl",
-    "codex_sessions_dir": "~/.codex/archived_sessions",
+    "codex_sessions_dir": "~/.codex/sessions",
+    "codex_archived_sessions_dir": "~/.codex/archived_sessions",
     "claude_sessions_glob": "~/.claude/projects/*/*.jsonl",
     "paseo_agents_glob": "~/.paseo/agents/**/*.json",
     "hook_spool": "~/.vibeye/events.jsonl"
   },
-  "debug": {
-    "enabled": true,
-    "host": "127.0.0.1",
-    "port": 8765
-  }
+  "debug": {"enabled": true, "host": "127.0.0.1", "port": 8765}
 }

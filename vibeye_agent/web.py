@@ -17,8 +17,12 @@ def start_debug_server(monitor, cfg):
         def do_GET(self):
             if self.path == "/":
                 self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(INDEX))); self.end_headers(); self.wfile.write(INDEX); return
-            if self.path == "/api/state": self.send_json(monitor.debug_state()); return
-            if self.path == "/healthz": self.send_json({"ok": True}); return
+            if self.path in ("/api/state", "/api/v2/state"):
+                self.send_json(monitor.debug_state()); return
+            if self.path == "/api/v2/diagnostics":
+                self.send_json(monitor.diagnostics()); return
+            if self.path == "/healthz":
+                self.send_json({"ok": True, "schema": 2, "revision": monitor.revision}); return
             self.send_error(404)
     server = ThreadingHTTPServer((host, port), Handler)
     Thread(target=server.serve_forever, daemon=True).start()

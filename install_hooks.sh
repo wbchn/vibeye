@@ -13,6 +13,11 @@ install -m 0755 "$repo_dir/scripts/agent_hook.py" "$hook_path"
 touch "$spool_path"
 chmod 0600 "$spool_path"
 
+# Codex's hook schema is maintained by the Python installer. Keep this shell
+# wrapper focused on placing a durable adapter and configuring Claude/Paseo.
+PYTHONPATH="$repo_dir${PYTHONPATH:+:$PYTHONPATH}" \
+  python3 -m vibeye_agent hooks install --spool-path "$spool_path" --hook-script "$hook_path"
+
 python3 - "$HOME" "$hook_path" "$spool_path" <<'PY'
 import json
 import os
@@ -23,7 +28,7 @@ import tempfile
 from datetime import datetime
 
 home, hook_path, spool_path = sys.argv[1:]
-command = f"VIBEYE_SOURCE={{source}} VIBEYE_SPOOL={shlex.quote(spool_path)} {shlex.quote(hook_path)} {{source}}"
+command = f"VIBEYE_SOURCE={{source}} VIBEYE_SPOOL={shlex.quote(spool_path)} {shlex.quote(hook_path)} {{source}} # vibeye-{{source}}-hook"
 
 def backup(path):
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
@@ -57,34 +62,6 @@ def load(path):
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"skip {path}: invalid JSON ({exc})", file=sys.stderr)
         return None
-
-def configure_codex():
-    config_dir = os.path.join(home, ".codex")
-    path = os.path.join(config_dir, "hooks.json")
-    if not (os.path.isdir(config_dir) or os.path.exists(path) or shutil.which("codex")):
-        print("Codex not detected; skipped ~/.codex/hooks.json")
-        return
-    os.makedirs(config_dir, exist_ok=True)
-    data = load(path)
-    if data is None:
-        return
-    events = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop")
-    changed = False
-    for event in events:
-        entries = data.setdefault(event, [])
-        if not isinstance(entries, list):
-            print(f"skip Codex event {event}: expected an array", file=sys.stderr)
-            continue
-        item = {"type": "command", "command": command.format(source="codex")}
-        if not any(isinstance(x, dict) and x.get("type") == "command" and x.get("command") == item["command"] for x in entries):
-            entries.append(item)
-            changed = True
-    if changed:
-        old = backup(path) if os.path.exists(path) else None
-        write_json(path, data)
-        print(f"Configured Codex hooks{f' (backup: {old})' if old else ''}")
-    else:
-        print("Codex hooks already configured")
 
 def configure_claude():
     config_dir = os.path.join(home, ".claude")
@@ -139,7 +116,6 @@ def configure_paseo():
     write_json(path, data)
     print(f"Enabled Paseo terminal agent hooks (backup: {old})")
 
-configure_codex()
 configure_claude()
 configure_paseo()
 print(f"Installed hook adapter: {hook_path}")

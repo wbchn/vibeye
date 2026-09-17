@@ -1,74 +1,48 @@
 # 运维与排障
 
-## 启动上位机
+## 启动与检查
 
 ```bash
-cd /Users/wbchn/vibeye
-python3 -m pip install -r requirements.txt
-python3 -m vibeye_agent --config config.example.json
-```
-
-调试模式：
-
-```bash
-python3 -m vibeye_agent --config config.example.json --dry-run --once
-```
-
-- `--dry-run`：只打印 MQTT，不连接 Broker。
-- `--once`：采集并发布一次后退出，适合验证配置。
-
-## 检查接口
-
-```bash
+python3 -m pytest
+python3 -m vibeye_agent --config config.json --dry-run --once
+python3 -m vibeye_agent --config config.json
 curl http://127.0.0.1:8765/healthz
-curl http://127.0.0.1:8765/api/state
+curl http://127.0.0.1:8765/api/v2/diagnostics
 ```
 
-浏览器访问 `http://127.0.0.1:8765/` 查看 session、状态统计、hook 事件和原始 snapshot。
+`--dry-run` 打印将要发布的 v2 topic/payload；`--once` 采集一次后退出。调试页是本地完整状态，MQTT 预览是设备实际收到的脱敏状态。
 
-## 检查 Hook
-
-推荐通过安装器接入，它会和已有 Paseo 等 hook 共存：
+## Hook
 
 ```bash
 python3 -m vibeye_agent hooks install
 python3 -m vibeye_agent hooks status
 ```
 
-直接验证 adapter：
+安装器保留其他 Hook；markerless 旧版 Vibeye 命令也会保留，同时安装当前带 marker 的命令。新版 Codex 如要求信任 Hook，请在产品界面审核。由于官方 Codex 配置参考可能随版本变化且当前无法稳定访问，本项目把 Hook/rollout 字段限制在 Adapter 内，不承诺内部字段长期稳定。
 
-```bash
-printf '%s\n' '{"session_id":"demo","type":"PermissionRequest"}' \
-  | VIBEYE_SOURCE=codex ./scripts/agent_hook.py codex
+## MQTT 检查
 
-tail -1 ~/.vibeye/events.jsonl
+Host 应发布：
+
+```text
+vibeye/v2/hosts/{host_id}/availability
+vibeye/v2/hosts/{host_id}/heartbeat
+vibeye/v2/hosts/{host_id}/snapshot
+vibeye/v2/hosts/{host_id}/event
 ```
 
-若 spool 不增长，先确认 `installed_events` 包含五个 Codex 事件；不要手工覆盖 `~/.codex/hooks.json`，以免移除 Paseo 等已有 hook。
+设备发布独立的 `vibeye/v2/devices/{device_id}/availability` 和 `telemetry`。抓包中不得出现密码、Codex 凭据、绝对路径、完整提示词或工具参数。
 
-## 常见问题
+## 故障判断
 
-### 页面显示没有 session
+- 无 session：检查 `/api/v2/diagnostics` 的坏行、read error 和 sources 路径。
+- 页面有数据、屏幕无数据：核对两端 `host_id`、Broker ACL、TLS CA 和 retained snapshot。
+- 显示 stale：检查 15 秒 heartbeat；45 秒超时是预期保护。
+- `protocol incompatible`：上位机与固件主版本不一致，v2 不兼容 v1。
+- `TLS CA missing`：固件启用了 TLS，但构建时没有打包 Broker CA。
+- TFT 白屏：检查 3.3V、共地、SPI 引脚、rotation 与面板尺寸。
 
-确认 `sources` 路径存在，并运行：
+## 发布验收
 
-```bash
-python3 -m vibeye_agent --config config.example.json --dry-run --once
-```
-
-### 页面有 session，但硬件没有显示
-
-确认：
-
-1. 设备 Wi-Fi 已连接。
-2. `hardware/include/config.h` 中的 `VIBEYE_MQTT_TOPIC_PREFIX` 与上位机完全一致。
-3. `device_id` 不重复。
-4. Broker 允许匿名连接，且设备订阅了 `snapshot` 与 `availability`。
-
-### TFT 白屏或颜色异常
-
-检查 3.3 V 供电、共地、SPI 引脚、`VIBEYE_TFT_ROTATION`，并确认实际模块是否需要独立 `CS` 或 `BL` 控制。
-
-### 状态显示为 unknown
-
-归一化器未识别当前 CLI 版本的事件字段。保留原始事件，在 `vibeye_agent/normalize.py` 中增加映射，并补充测试。
+自动化测试和固件构建不能替代真机验证。发布前至少执行一次 Broker 停止/恢复、Wi-Fi 抖动、断电缓存恢复、错误凭据、未知 schema、超限 payload 场景，并完成 24 小时真机 soak test，观察 free heap 无持续下降。

@@ -4,10 +4,12 @@
 
 ## Codex（推荐）
 
-使用内置安装器。它会在 `~/.codex/hooks.json` 中**保留现有 hook**（例如 Paseo），为以下事件追加 Vibeye hook：`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PermissionRequest`、`Stop`。
+使用内置安装器。它会在 `~/.codex/hooks.json` 的标准 `hooks` 对象中**保留现有 hook**（例如 Paseo），为 Codex 当前支持的生命周期事件追加 Vibeye hook。
+
+新版 Codex 会在首次运行前要求审核非托管 hook。安装后在 Codex 中执行 `/hooks`，找到 Vibeye 命令并选择 Review/Trust；未信任时 Codex 会跳过 hook，spool 不会增长。
 
 ```bash
-cd /Users/wbchn/vibeye
+cd /Users/wbchn/iot/vibeye
 python3 -m vibeye_agent hooks install
 python3 -m vibeye_agent hooks status
 ```
@@ -40,7 +42,7 @@ python3 -m vibeye_agent hooks install \
 ```json
 {
   "type": "command",
-  "command": "VIBEYE_SOURCE=codex VIBEYE_SPOOL=\"$HOME/.vibeye/events.jsonl\" \"/Users/wbchn/vibeye/scripts/agent_hook.py\" codex # vibeye-codex-hook",
+  "command": "VIBEYE_SOURCE=codex VIBEYE_SPOOL=\"$HOME/.vibeye/events.jsonl\" \"/Users/wbchn/iot/vibeye/scripts/agent_hook.py\" codex # vibeye-codex-hook",
   "timeout": 2
 }
 ```
@@ -54,7 +56,7 @@ printf '%s\n' '{"session_id":"demo","type":"PermissionRequest"}' \
 tail -1 ~/.vibeye/events.jsonl
 ```
 
-若 spool 不增长，优先检查 `python3 -m vibeye_agent hooks status` 的 `installed_events` 是否为全部五个事件。Hook 进程不需要 MQTT 网络权限。
+若 spool 不增长，先检查 `python3 -m vibeye_agent hooks status` 的 `installed_events`，再在 Codex 中执行 `/hooks` 确认 Vibeye hook 已信任。Hook 进程不需要 MQTT 网络权限。
 
 ## Claude Code
 

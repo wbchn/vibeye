@@ -1,32 +1,55 @@
-# ESP32-C3 SuperMini + ST7789
+# ESP32-C3 + ST7789 固件
 
-PlatformIO 工程，使用 TFT_eSPI 渲染 320×240 横屏界面，不依赖 LVGL。
+目标屏幕为 ST7789 320×240 横屏，板型默认为 ESP32-C3 SuperMini。运行时只使用 Wi-Fi/MQTT，不使用 BLE 或 USB 数据。
 
-## 显示布局
+## 首次配置
 
-- 屏幕：320×240 横屏。
-- 主内容区：约 284 px 宽，显示最多 6 条 session。
-- 右侧：约 36 px 按键图标栏，从上到下为 `▲ / 确认 / ▼`。
-- `waiting_user`、`waiting_permission` 只对对应行进行黑色/暗色慢闪。
-- session 列表使用隔行背景，数据变化时整屏重绘，age 和闪烁使用局部刷新。
+1. 烧录后连接设备创建的 `Vibeye-xxxxxx` AP。
+2. captive portal 中填写 Wi-Fi、私有 Broker 地址/端口、TLS、MQTT 用户名密码、订阅的 `host_id`、设备名和时区。
+3. 保存后设备重启。密码保存在 NVS，不在页面或串口回显。
 
-当前版本只显示按键用途图标，尚未绑定具体 GPIO。待确认实际接线后，再在 `include/board_pins.h` 中配置按键引脚和按键逻辑。
+示例不提供公共匿名 Broker。建议为每台 Host 与每台设备创建独立 ACL 凭据。若不启用 TLS，只应在可信局域网使用。启用 TLS 时需把 Broker CA 填入 `include/config.h` 的 `VIBEYE_MQTT_CA_CERT`；CA 缺失时固件拒绝连接。
 
-## 使用
+## 页面与按键
 
-1. 复制 `include/config.h` 中的 Wi-Fi、MQTT 配置。
-2. 根据实际模块修改 `include/board_pins.h` 和 `platformio.ini` 的 TFT 引脚宏。
-3. 确认屏幕接线后，在 `hardware/` 下执行 `pio run -t upload`。
+- 上/下：移动列表选择；详情页中同样选择。
+- 确认短按：进入详情/返回列表。
+- 确认长按 1.5 秒：列表与桌宠切换。
+- 桌宠页确认短按：进入/退出设备诊断页。
+- 上+下长按 8 秒：进入清除网络配置确认页；确认键执行，上/下取消。
 
-默认 MQTT：`broker.emqx.io:1883`，订阅：
+桌宠自动绑定上位机排序后的第一项：工作、呼唤、授权警示、庆祝/休息、失败或断线睡眠。event 只触发短暂覆盖；snapshot 始终是最终状态。
 
-- `vibeye/host-01/availability`
-- `vibeye/host-01/snapshot`
-- `vibeye/host-01/event`
+最后有效 snapshot 以 CRC 保存到 LittleFS。断电重启时先显示缓存，再连接网络；45 秒无 host heartbeat 后显示 stale/offline。Wi-Fi 和 MQTT 使用非阻塞指数退避。
 
-屏幕端以 retained `snapshot` 作为最终状态来源，`event` 只用于触发一次性提醒，不参与状态恢复。
+Portal 还可设置背光亮度和自动休眠分钟数（`0` 为关闭）；按键或 attention 事件会唤醒屏幕。
 
-## 默认接线模板
+## OTA
+
+Portal 可选配置 OTA manifest URL。设备每 6 小时检查一次，只接受更高的语义版本和目标 `esp32-c3-supermini`，流式下载时校验 SHA-256；目标、大小或摘要不匹配会中止写入并保留当前固件。manifest 格式：
+
+```json
+{"version":"2.0.1","target":"esp32-c3-supermini","size":987654,"sha256":"64位十六进制摘要","url":"https://broker-lan/firmware.bin"}
+```
+
+HTTPS 使用与 MQTT 相同的打包 CA；没有 CA 时拒绝 HTTPS。分区表必须支持双 OTA slot，空间不足时更新会安全失败。
+
+生成 manifest：
+
+```bash
+python3 ../scripts/make_firmware_manifest.py .pio/build/esp32-c3-supermini/firmware.bin \
+  --version 2.0.1 --url firmware.bin --output .pio/build/esp32-c3-supermini/manifest.json
+```
+
+## 构建
+
+```bash
+pio run
+pio run -t upload
+pio device monitor
+```
+
+## 默认接线
 
 | ST7789 | ESP32-C3 | 说明 |
 |---|---:|---|
@@ -37,6 +60,7 @@ PlatformIO 工程，使用 TFT_eSPI 渲染 320×240 横屏界面，不依赖 LVG
 | CS | GPIO7 | 片选 |
 | DC | GPIO6 | 数据/命令 |
 | RES/RST | GPIO9 | 复位 |
-| BL/LED | GPIO5 | 背光，可改为常亮 |
+| BL/LED | GPIO5 | 背光 |
+| UP / OK / DOWN | GPIO0 / 1 / 2 | `INPUT_PULLUP`，按下接地 |
 
-不同 ESP32-C3 SuperMini 和 ST7789 模块的引脚标注可能不同，以上是代码默认模板，首次上电前必须核对实物。
+不同批次板卡可能不同，首次上电前核对实物和 `include/board_pins.h`。

@@ -14,6 +14,18 @@ def _read_jsonl(path, limit=5000):
         except ValueError: continue
     return out
 
+
+def _jsonl_paths(value):
+    """Expand a session directory, file, or glob recursively."""
+    if not value:
+        return []
+    path = os.path.expanduser(str(value))
+    if os.path.isfile(path):
+        return [path]
+    if os.path.isdir(path):
+        path = os.path.join(path, "**", "*.jsonl")
+    return glob.glob(path, recursive=True)
+
 _USAGE_FIELDS = ("input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
 
 
@@ -53,23 +65,41 @@ def _session_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             metrics["turn_duration_ms"] = duration_ms
     return metrics
 
+
+def _is_internal_user_context(text: str) -> bool:
+    """Identify Codex-injected context messages that are not user titles."""
+    stripped = text.lstrip()
+    return (
+        stripped.startswith("<recommended_plugins>")
+        or (stripped.startswith("<") and "_instructions>" in stripped.splitlines()[0])
+        or stripped.startswith("# AGENTS.md instructions")
+        or stripped.startswith("The following is the Codex agent history")
+    )
+
+
+def _user_title(rows: List[Dict[str, Any]]) -> str:
+    for row in rows:
+        payload = row.get("payload", {})
+        if row.get("type") != "response_item" or not isinstance(payload, dict) or payload.get("role") != "user":
+            continue
+        content = payload.get("content") or []
+        text = " ".join(x.get("text", "") for x in content if isinstance(x, dict) and isinstance(x.get("text"), str)).strip()
+        if text and not _is_internal_user_context(text):
+            return text.splitlines()[0][:120]
+    return ""
+
 def _session_from_file(path, source):
     rows = _read_jsonl(path)
     if not rows: return None
     meta = next((x.get("payload", {}) for x in rows if x.get("type") == "session_meta"), {})
     sid = meta.get("session_id") or meta.get("id") or os.path.basename(path).split(".")[0]
-    title, cwd, latest = "", meta.get("cwd", ""), ""
+    title, cwd, latest = _user_title(rows), meta.get("cwd", ""), ""
     state = "idle"
     detail = ""
     for row in rows:
         payload = row.get("payload", {})
         latest = row.get("timestamp") or latest
         if row.get("type") == "turn_context": cwd = payload.get("cwd") or cwd
-        if row.get("type") == "response_item":
-            role = payload.get("role")
-            content = payload.get("content") or []
-            text = " ".join(x.get("text", "") for x in content if isinstance(x, dict))
-            if role == "user" and not title: title = text.strip().splitlines()[0][:120]
         patch = event_to_patch(row)
         if patch["status"] != "unknown": state, detail = patch["status"], patch["detail"]
     metrics = _session_metrics(rows)
@@ -126,11 +156,20 @@ def _session_from_paseo_file(path):
 
 def collect_files(config) -> List[Session]:
     sources = config["sources"]
+    max_sessions = int(config.get("max_sessions", 6))
     candidates = []
     index = os.path.expanduser(sources.get("codex_index", ""))
     for row in _read_jsonl(index):
         candidates.append(Session(row.get("id", ""), "codex", row.get("thread_name", ""), "", "idle", row.get("updated_at", "")))
-    for path in glob.glob(os.path.expanduser(os.path.join(sources.get("codex_sessions_dir", ""), "*.jsonl"))):
+    codex_paths = []
+    for key in ("codex_sessions_dir", "codex_sessions_glob", "codex_archived_sessions_dir"):
+        codex_paths.extend(_jsonl_paths(sources.get(key, "")))
+    # Codex keeps hundreds of rollout files under date directories. Read only
+    # the newest candidates on each poll; file mtime tracks appended rollout
+    # events and avoids rereading the entire history every two seconds.
+    unique_codex_paths = list(dict.fromkeys(codex_paths))
+    unique_codex_paths.sort(key=lambda path: os.path.getmtime(path) if os.path.exists(path) else 0, reverse=True)
+    for path in unique_codex_paths[: max_sessions * 3]:
         s = _session_from_file(path, "codex")
         if s: candidates.append(s)
     for path in glob.glob(os.path.expanduser(sources.get("claude_sessions_glob", ""))):
@@ -149,4 +188,4 @@ def collect_files(config) -> List[Session]:
             if old and old.source == s.source and old.cwd and not s.cwd: s.cwd = old.cwd
             if old and old.title and not s.title: s.title = old.title
             merged[s.id] = s
-    return sorted(merged.values(), key=lambda x: x.updated_at or "", reverse=True)[:int(config.get("max_sessions", 6))]
+    return sorted(merged.values(), key=lambda x: x.updated_at or "", reverse=True)[:max_sessions]

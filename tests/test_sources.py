@@ -1,4 +1,7 @@
 import json
+import re
+
+from vibeye_agent.model import Session
 from vibeye_agent.sources import collect_files
 
 def test_collect_files(tmp_path):
@@ -40,6 +43,66 @@ def test_collects_codex_token_usage_and_ttft_from_session(tmp_path):
 
     assert session["token_count"] == 130
     assert session["ttft_ms"] == 250
+
+
+def test_collects_nested_codex_session_directories(tmp_path):
+    sessions = tmp_path / "sessions" / "2026" / "09" / "04"
+    sessions.mkdir(parents=True)
+    (sessions / "nested.jsonl").write_text("\n".join([
+        json.dumps({"type": "session_meta", "payload": {"session_id": "nested"}, "timestamp": "2026-09-04T00:00:00Z"}),
+        json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": {"total_tokens": 42}, "last_token_usage": {"total_tokens": 10}
+        }}, "timestamp": "2026-09-04T00:00:01Z"}),
+    ]))
+    cfg = {"max_sessions": 6, "sources": {"codex_index": str(tmp_path / "missing"), "codex_sessions_dir": str(tmp_path / "sessions"), "claude_sessions_glob": str(tmp_path / "none")}}
+
+    session = collect_files(cfg)[0]
+
+    assert session.id == "nested"
+    assert session.token_count == 42
+
+
+def test_collects_codex_archived_sessions(tmp_path):
+    archived = tmp_path / "archived"; archived.mkdir()
+    (archived / "archived.jsonl").write_text("\n".join([
+        json.dumps({"type": "session_meta", "payload": {"session_id": "archived"}, "timestamp": "2026-09-04T00:00:00Z"}),
+        json.dumps({"type": "event_msg", "payload": {"type": "task_started"}, "timestamp": "2026-09-04T00:00:01Z"}),
+    ]))
+    cfg = {"max_sessions": 6, "sources": {
+        "codex_sessions_dir": str(tmp_path / "missing"),
+        "codex_archived_sessions_dir": str(archived),
+    }}
+
+    session = collect_files(cfg)[0]
+
+    assert session.id == "archived"
+    assert session.status == "working"
+
+
+def test_session_public_includes_host_local_time_without_age():
+    public = Session("id", "codex", updated_at="2026-09-04T00:00:00Z").public()
+
+    assert "age_s" not in public
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", public["updated_local"])
+
+
+def test_ignores_codex_injected_context_when_extracting_title(tmp_path):
+    sessions = tmp_path / "sessions"; sessions.mkdir()
+    (sessions / "context.jsonl").write_text("\n".join([
+        json.dumps({"type": "session_meta", "payload": {"session_id": "context"}, "timestamp": "2026-09-04T00:00:00Z"}),
+        json.dumps({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [
+            {"type": "input_text", "text": "<recommended_plugins>\n..."},
+            {"type": "input_text", "text": "# AGENTS.md instructions\n..."},
+        ]}}),
+        json.dumps({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [
+            {"type": "input_text", "text": "真正的用户请求"},
+        ]}}),
+    ]))
+    cfg = {"max_sessions": 6, "sources": {"codex_sessions_dir": str(sessions)}}
+
+    session = collect_files(cfg)[0]
+
+    assert session.title == "真正的用户请求"
 
 def test_collects_paseo_agents_for_any_provider(tmp_path):
     agents = tmp_path / "paseo" / "agents" / "workspace"

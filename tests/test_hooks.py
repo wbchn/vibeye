@@ -36,3 +36,18 @@ def test_uninstall_only_removes_vibeye_hooks(tmp_path):
     payload = json.loads(hooks_path.read_text())
     assert payload["hooks"]["Stop"][0]["hooks"] == [paseo]
     assert status(hooks_path)["installed_events"] == []
+
+
+def test_install_migrates_legacy_top_level_event_arrays(tmp_path):
+    hooks_path = tmp_path / "hooks.json"
+    legacy = {"UserPromptSubmit": [{"type": "command", "command": "VIBEYE_SOURCE=codex /old/agent_hook.py codex"}]}
+    hooks_path.write_text(json.dumps(legacy))
+
+    changed, _ = install(tmp_path, hooks_path, tmp_path / "events.jsonl")
+
+    assert changed is True
+    payload = json.loads(hooks_path.read_text())
+    assert "UserPromptSubmit" not in payload
+    commands = [h["command"] for g in payload["hooks"]["UserPromptSubmit"] for h in g["hooks"]]
+    assert any("/old/agent_hook.py" in command for command in commands)
+    assert any(HOOK_MARKER in command for command in commands)
