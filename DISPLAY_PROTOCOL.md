@@ -45,6 +45,18 @@ retained snapshot 是唯一恢复源，最大 8192 bytes。revision 对同一 ho
 
 event 含 `event_id`、`revision`、`session_id`、`status`、`occurred_at`。event 只触发约 3 秒覆盖提醒，不写入持久状态；重复或旧 revision 被忽略，最终显示总是由 snapshot 决定。
 
+## 多屏显示模型
+
+设备从同一份 snapshot 派生五个主页面，不为不同页面建立额外 MQTT topic：
+
+1. 总览：最高优先级 session、状态计数、Host stale 和 5 小时额度摘要。
+2. 六任务：严格按 snapshot 顺序显示最多六项，保留上位机的注意力优先级。
+3. 用量：显示 `usage.codex` 的 5 小时/7 天窗口；`unavailable` 显示 N/A，不伪造为 0%。
+4. 桌宠：绑定第一项 session；离线或 stale 优先于业务状态。
+5. 设备诊断：revision、缓存来源、连接状态、session 数和内存信息。
+
+任务详情是列表或总览的子页。attention event 在任意主页面上方形成短暂覆盖层，覆盖结束后回到原页面，状态仍以 snapshot 为准。
+
 ## 隐私和尺寸
 
 - `display_title` 最多 48 个 Unicode code point，`project` 最多 24 个。

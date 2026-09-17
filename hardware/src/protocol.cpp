@@ -35,6 +35,8 @@ ParseResult applySnapshot(DeviceState &state, const uint8_t *payload, size_t len
   JsonArray items = doc["sessions"].as<JsonArray>();
   if (items.isNull()) return ParseResult::INVALID;
   state.sessionCount = 0;
+  state.hostId = String(doc["host_id"] | "");
+  state.generatedAt = String(doc["generated_at"] | "");
   for (JsonObject item : items) {
     if (state.sessionCount >= VIBEYE_MAX_SESSIONS) break;
     UiSession &session = state.sessions[state.sessionCount++];
@@ -51,10 +53,17 @@ ParseResult applySnapshot(DeviceState &state, const uint8_t *payload, size_t len
     session.contextPct = item["metrics"]["context_pct"] | -1;
   }
   state.revision = revision;
+  JsonObject usage = doc["usage"]["codex"].as<JsonObject>();
+  state.usage.state = String(usage["state"] | "unavailable");
+  state.usage.observedAt = String(usage["observed_at"] | "");
+  state.usage.fiveHour.usedPct = usage["five_hour"]["used_pct"] | -1;
+  state.usage.fiveHour.resetsAt = String(usage["five_hour"]["resets_at"] | "");
+  state.usage.weekly.usedPct = usage["weekly"]["used_pct"] | -1;
+  state.usage.weekly.resetsAt = String(usage["weekly"]["resets_at"] | "");
   state.lastSnapshotMs = millis();
   if (state.selected >= state.sessionCount) state.selected = state.sessionCount ? state.sessionCount - 1 : 0;
   state.protocolError = "";
-  if (state.mode == ViewMode::PROTOCOL_ERROR) state.mode = ViewMode::LIST;
+  if (state.mode == ViewMode::PROTOCOL_ERROR) state.mode = ViewMode::OVERVIEW;
   state.loadedFromCache = false;
   state.dirty = true;
   return ParseResult::APPLIED;

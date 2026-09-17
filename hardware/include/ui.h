@@ -15,13 +15,17 @@ class Ui {
  private:
   void draw(uint32_t now, bool wifi, bool mqtt);
   void drawHeader(uint32_t now, bool wifi, bool mqtt);
+  void drawOverview(uint32_t now);
   void drawList();
   void drawDetail();
+  void drawUsage();
   void drawPet(uint32_t now);
   void drawReset();
   void drawDiagnostics(uint32_t now);
   void drawProtocolError();
   void drawAttention();
+  void drawPageFooter();
+  void drawProgress(const String &label, int16_t value, int16_t y, uint16_t color);
   void text(const String &value, int16_t x, int16_t y, uint16_t color, uint8_t maxPoints, uint16_t background = TFT_BLACK);
   uint16_t statusColor(const String &status) const;
   DeviceState &state_;

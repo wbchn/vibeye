@@ -2,7 +2,19 @@
 #include <Arduino.h>
 #include "config.h"
 
-enum class ViewMode : uint8_t { LIST, DETAIL, PET, DIAGNOSTICS, RESET_CONFIRM, PROTOCOL_ERROR };
+enum class ViewMode : uint8_t { OVERVIEW, LIST, DETAIL, USAGE, PET, DIAGNOSTICS, RESET_CONFIRM, PROTOCOL_ERROR };
+
+struct UsageWindow {
+  int16_t usedPct = -1;
+  String resetsAt;
+};
+
+struct UsageState {
+  String state = "unavailable";
+  String observedAt;
+  UsageWindow fiveHour;
+  UsageWindow weekly;
+};
 
 struct UiSession {
   String id;
@@ -30,7 +42,12 @@ struct DeviceState {
   String attentionSessionId;
   String protocolError;
   String hostStatus = "offline";
-  ViewMode mode = ViewMode::LIST;
+  String hostId;
+  String generatedAt;
+  UsageState usage;
+  ViewMode mode = ViewMode::OVERVIEW;
+  ViewMode detailReturnMode = ViewMode::LIST;
+  ViewMode resetReturnMode = ViewMode::OVERVIEW;
   bool dirty = true;
   bool loadedFromCache = false;
 

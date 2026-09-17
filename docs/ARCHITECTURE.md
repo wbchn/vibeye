@@ -32,6 +32,6 @@ Provisioning → NetworkManager → MqttTransport → DeviceStore
 - `protocol.cpp`：schema/revision 校验、乱序过滤和 UTF-8 安全裁剪。
 - `device_store.cpp`：LittleFS CRC 缓存和临时文件原子替换。
 - `input_controller.cpp`：防抖、短按、1.5 秒长按和 8 秒组合键。
-- `ui.cpp`：列表、详情、桌宠、attention 覆盖和故障页面。
+- `ui.cpp`：总览、六任务、用量、桌宠、设备诊断、任务详情，以及 attention/故障覆盖层。
 
 固件只解析统一 v2 DTO，不解析 provider 原始事件。

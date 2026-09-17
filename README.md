@@ -14,7 +14,7 @@ Vibeye 是面向 Codex 多任务工作的只读 IoT 状态终端。上位机从 
 - 8 KiB 有界、脱敏 payload；不发布绝对路径、工具参数或完整提示词
 - 本地调试 API、诊断页和 MQTT 投影预览
 - 固件 captive portal、NVS、非阻塞重连、LittleFS CRC 缓存
-- 列表、详情、桌宠、按键导航和二次确认配网重置
+- 总览、六任务、用量、桌宠、设备诊断、任务详情多屏 UI，以及按键导航和二次确认配网重置
 
 规范状态为 `working`、`waiting_user`、`waiting_permission`、`completed`、`failed`、`idle`、`unknown`。`stale` 是独立可信度标志。
 
