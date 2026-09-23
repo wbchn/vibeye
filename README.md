@@ -54,8 +54,10 @@ pio run -t upload
 
 ## 文档
 
+- [架构决策记录（ADR）](docs/adr/README.md)
 - [架构](docs/ARCHITECTURE.md)
 - [配置和 v1→v2 迁移](docs/CONFIGURATION.md)
 - [运维](docs/OPERATIONS.md)
+- [GitHub Actions 在线编译固件](docs/GITHUB_ACTIONS.md)
 - [MQTT v2 协议](DISPLAY_PROTOCOL.md)
 - [Hook 接入](hooks.md)

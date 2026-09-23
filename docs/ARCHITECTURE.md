@@ -1,5 +1,7 @@
 # Vibeye v2 架构
 
+关键架构取舍及其后果见[架构决策记录（ADR）](adr/README.md)；本文描述当前系统边界和组件职责。
+
 Vibeye 的运行数据链路只有 **Wi-Fi + 用户已有的私有 MQTT Broker**。USB 仅供电、烧录和串口诊断；不使用 BLE，也不在项目内安装 Broker。
 
 ```text
