@@ -16,7 +16,7 @@
 - 六任务页短按上/下：移动任务选择。
 - 总览或六任务页确认短按：进入详情；详情确认短按返回来源页面。
 - 确认长按 1.5 秒：列表与桌宠切换。
-- 桌宠页确认短按：进入/退出设备诊断页。
+- 桌宠页确认短按：进入设备页；设备页短按上/下选择“联网”或“重启”，确认短按执行。
 - 上+下长按 8 秒：进入清除网络配置确认页；确认键执行，上/下取消。
 
 | 页面 | 主要信息 | 参考侧重 |
@@ -26,13 +26,13 @@
 | 任务详情 | 标题、项目、活动、token、context、观察时间 | AgentDeck 状态/控制分离，只读 |
 | 用量 | 5 小时和 7 天额度、重置时间、当前任务上下文 | AgentMeter 有界指标 |
 | 桌宠 | 工作、呼唤、授权警示、庆祝、失败、离线睡眠 | Pixel Agents 状态机 |
-| 设备诊断 | revision、session 数、free heap、host stale、缓存来源 | AgentMeter stale/error |
+| 设备诊断 | 已保存 Wi-Fi、host_id、连接状态、revision、session 数、free heap，以及联网/重启操作 | AgentMeter stale/error |
 
 底部五个圆点表示主页面位置。协议错误页和配网重置确认页是保护性覆盖层，不参与页面轮播。
 
 桌宠自动绑定上位机排序后的第一项：工作、呼唤、授权警示、庆祝/休息、失败或断线睡眠。event 只触发短暂覆盖；snapshot 始终是最终状态。
 
-最后有效 snapshot 以 CRC 保存到 LittleFS。断电重启时先显示缓存，再连接网络；45 秒无 host heartbeat 后显示 stale/offline。Wi-Fi 和 MQTT 使用非阻塞指数退避。
+最后有效 snapshot 以 CRC 保存到 LittleFS。断电重启时先显示缓存，再连接网络；45 秒无 host heartbeat 后显示 stale/offline。页眉会分别提示 `WIFI DOWN`、`MQTT DOWN` 和 `HOST STALE`，便于区分故障层级。Wi-Fi 和 MQTT 使用非阻塞指数退避；设备页的“联网”按钮会立即使用已保存的 Wi-Fi 再次发起连接。
 
 Portal 还可设置背光亮度和自动休眠分钟数（`0` 为关闭）；按键或 attention 事件会唤醒屏幕。
 

@@ -6,6 +6,7 @@ class NetworkManager {
  public:
   void begin(const DeviceConfig &config);
   void loop(uint32_t now);
+  void connectNow(uint32_t now);
   bool connected() const;
   uint32_t retryInMs(uint32_t now) const;
 

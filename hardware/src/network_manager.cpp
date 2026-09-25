@@ -11,6 +11,17 @@ bool NetworkManager::connected() const { return WiFi.status() == WL_CONNECTED; }
 
 uint32_t NetworkManager::retryInMs(uint32_t now) const { return nextAttemptMs_ > now ? nextAttemptMs_ - now : 0; }
 
+void NetworkManager::connectNow(uint32_t now) {
+  if (!config_) return;
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  if (connected()) return;
+  WiFi.disconnect(false, false);
+  connecting_ = false;
+  backoffMs_ = 1000;
+  nextAttemptMs_ = now;
+}
+
 void NetworkManager::loop(uint32_t now) {
   if (!config_) return;
   if (connected()) { connecting_ = false; backoffMs_ = 1000; return; }

@@ -11,7 +11,7 @@
 #define TFT_HEIGHT 320
 #define TFT_INVERSION_OFF
 #define TFT_BACKLIGHT_ON HIGH
-#define TFT_SDA_READ
+// #define TFT_SDA_READ
 #define TFT_MISO -1
 #define TFT_SCLK 4
 #define TFT_MOSI 8

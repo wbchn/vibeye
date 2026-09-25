@@ -16,3 +16,11 @@ def test_rejects_unsafe_host_id_and_anonymous_public_broker():
         Publisher({"host": "192.168.1.10"}, "host/other", dry_run=True)
     with pytest.raises(ValueError):
         Publisher({"host": "broker.emqx.io"}, "host", dry_run=True)
+
+
+def test_allows_explicit_anonymous_public_broker_opt_in():
+    publisher = Publisher({
+        "host": "broker.emqx.io",
+        "allow_anonymous_public_broker": True,
+    }, "host", dry_run=True)
+    assert publisher.topic("snapshot") == "vibeye/v2/hosts/host/snapshot"

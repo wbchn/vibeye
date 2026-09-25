@@ -24,6 +24,7 @@ def start_debug_server(monitor, cfg):
             if self.path == "/healthz":
                 self.send_json({"ok": True, "schema": 2, "revision": monitor.revision}); return
             self.send_error(404)
+    print(f"listen on {host}:{port}")
     server = ThreadingHTTPServer((host, port), Handler)
     Thread(target=server.serve_forever, daemon=True).start()
     return server

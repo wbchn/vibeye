@@ -25,7 +25,12 @@ void MqttTransport::begin(const DeviceConfig &config) {
 void MqttTransport::connect(uint32_t now) {
   if (!config_ || now < nextAttemptMs_) return;
   if (config_->tls && strlen(VIBEYE_MQTT_CA_CERT) == 0) {
-    state_.hostStatus = "TLS CA missing"; state_.dirty = true; nextAttemptMs_ = now + 60000; return;
+    if (state_.hostStatus != "TLS CA missing") {
+      state_.hostStatus = "TLS CA missing";
+      state_.dirty = true;
+    }
+    nextAttemptMs_ = now + 60000;
+    return;
   }
   StaticJsonDocument<192> offline;
   offline["schema"] = 2; offline["device_id"] = config_->deviceId; offline["status"] = "offline";

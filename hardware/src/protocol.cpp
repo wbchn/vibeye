@@ -88,9 +88,10 @@ ParseResult applyHeartbeat(DeviceState &state, const uint8_t *payload, size_t le
   DynamicJsonDocument doc(512);
   if (deserializeJson(doc, payload, length)) return ParseResult::INVALID;
   if (!schemaOk(doc, state)) return ParseResult::INCOMPATIBLE;
+  bool visibleChange = state.hostStatus != "online" || state.hostStale(now);
   state.lastHeartbeatMs = now;
   state.hostStatus = "online";
-  state.dirty = true;
+  if (visibleChange) state.dirty = true;
   return ParseResult::APPLIED;
 }
 
@@ -98,7 +99,10 @@ ParseResult applyAvailability(DeviceState &state, const uint8_t *payload, size_t
   DynamicJsonDocument doc(512);
   if (deserializeJson(doc, payload, length)) return ParseResult::INVALID;
   if (!schemaOk(doc, state)) return ParseResult::INCOMPATIBLE;
-  state.hostStatus = String(doc["status"] | "offline");
-  state.dirty = true;
+  String nextStatus = String(doc["status"] | "offline");
+  if (nextStatus != state.hostStatus) {
+    state.hostStatus = nextStatus;
+    state.dirty = true;
+  }
   return ParseResult::APPLIED;
 }

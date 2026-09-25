@@ -18,19 +18,37 @@ DeviceStore deviceStore;
 Provisioning provisioning;
 NetworkManager networkManager;
 InputController inputController;
-Ui ui(deviceState);
+Ui ui(deviceState, deviceConfig);
 MqttTransport mqttTransport(deviceState, deviceStore);
 OtaUpdater otaUpdater;
 uint32_t lastInputMs = 0;
 
 void setup() {
   Serial.begin(115200);
-  ui.begin(); inputController.begin(); deviceStore.begin();
+  delay(100);
+  Serial.println("vibeye: boot");
+  Serial.println("display: init");
+  ui.begin();
+  Serial.println("display: ready");
+  inputController.begin(); deviceStore.begin();
   String cached;
   if (deviceStore.load(cached) && applySnapshot(deviceState, reinterpret_cast<const uint8_t *>(cached.c_str()), cached.length()) == ParseResult::APPLIED) {
     deviceState.loadedFromCache = true; deviceState.hostStatus = "cached";
   }
   bool configured = provisioning.begin(deviceConfig);
+  Serial.printf("config: wifi=%s\n",
+    deviceConfig.wifiSsid.length() ? deviceConfig.wifiSsid.c_str() : "(not configured)");
+  if (deviceConfig.brokerHost.length()) {
+    Serial.printf("config: broker=%s:%u tls=%s\n",
+      deviceConfig.brokerHost.c_str(), deviceConfig.brokerPort,
+      deviceConfig.tls ? "yes" : "no");
+  } else {
+    Serial.println("config: broker=(not configured)");
+  }
+  Serial.printf("config: host_id=%s\n",
+    deviceConfig.hostId.length() ? deviceConfig.hostId.c_str() : "(not configured)");
+  Serial.printf("provisioning: configured=%s active=%s\n",
+    configured ? "yes" : "no", provisioning.active() ? "yes" : "no");
   ui.setBrightness(deviceConfig.brightness);
   lastInputMs = millis();
   if (configured) {
@@ -53,7 +71,14 @@ void loop() {
   if (now < deviceState.attentionUntilMs) { sleeping = false; lastInputMs = now; }
   ui.setSleeping(sleeping);
   if (action == InputAction::CONFIRM_RESET && deviceState.mode == ViewMode::RESET_CONFIRM) provisioning.clear();
-  else ui.handleNavigation(static_cast<int>(action));
+  else {
+    UiCommand command = ui.handleNavigation(static_cast<int>(action));
+    if (command == UiCommand::CONNECT_WIFI) networkManager.connectNow(now);
+    else if (command == UiCommand::RESTART) {
+      delay(100);
+      ESP.restart();
+    }
+  }
   ui.loop(now, networkManager.connected(), mqttTransport.connected());
   delay(5);
 }

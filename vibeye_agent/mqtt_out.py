@@ -17,8 +17,16 @@ class Publisher:
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", self.host_id):
             raise ValueError("host_id must contain only letters, digits, dot, underscore, or hyphen")
         public_hosts = {"broker.emqx.io", "test.mosquitto.org", "broker.hivemq.com"}
-        if str(cfg.get("host", "")).lower() in public_hosts and not cfg.get("username"):
-            raise ValueError("anonymous public MQTT brokers are not supported")
+        anonymous_public = str(cfg.get("host", "")).lower() in public_hosts and not cfg.get("username")
+        if anonymous_public and not cfg.get("allow_anonymous_public_broker", False):
+            raise ValueError(
+                "anonymous public MQTT brokers require mqtt.allow_anonymous_public_broker=true"
+            )
+        if anonymous_public:
+            logging.warning(
+                "using anonymous public MQTT broker %s; published status is publicly accessible",
+                cfg.get("host"),
+            )
         self.dry_run = dry_run
         self.client = None
         self._retained: Dict[str, str] = {}

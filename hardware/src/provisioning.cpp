@@ -35,16 +35,50 @@ bool Provisioning::begin(DeviceConfig &config) {
 }
 
 void Provisioning::startPortal() {
-  WiFi.mode(WIFI_AP_STA);
+  WiFi.persistent(false);
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+  delay(100);
+  WiFi.mode(WIFI_AP);
+  WiFi.setSleep(false);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+    Serial.printf("provisioning: station connected clients=%u\n", WiFi.softAPgetStationNum());
+  }, ARDUINO_EVENT_WIFI_AP_STACONNECTED);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+    Serial.printf("provisioning: station received IP clients=%u\n", WiFi.softAPgetStationNum());
+  }, ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+    Serial.printf("provisioning: station disconnected clients=%u\n", WiFi.softAPgetStationNum());
+  }, ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
+  delay(100);
+  IPAddress apIp(192, 168, 4, 1);
+  IPAddress subnet(255, 255, 255, 0);
+  bool ipConfigured = WiFi.softAPConfig(apIp, apIp, subnet);
   String suffix = config_->deviceId.substring(config_->deviceId.length() > 6 ? config_->deviceId.length() - 6 : 0);
   String apName = String(VIBEYE_PROVISION_AP_PREFIX) + suffix;
-  WiFi.softAP(apName.c_str());
+  bool apStarted = WiFi.softAP(apName.c_str());
+  delay(100);
+  Serial.printf("provisioning: ap=%s started=%s ip_config=%s ip=%s\n",
+    apName.c_str(), apStarted ? "yes" : "no", ipConfigured ? "yes" : "no",
+    WiFi.softAPIP().toString().c_str());
+  if (!apStarted) return;
   dns_.start(53, "*", WiFi.softAPIP());
   web_.on("/", HTTP_GET, [this] { showForm(); });
   web_.on("/save", HTTP_POST, [this] { saveForm(); });
+  auto captive = [this] {
+    web_.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
+    web_.send(302, "text/plain", "");
+  };
+  web_.on("/generate_204", HTTP_GET, captive);
+  web_.on("/gen_204", HTTP_GET, captive);
+  web_.on("/hotspot-detect.html", HTTP_GET, captive);
+  web_.on("/library/test/success.html", HTTP_GET, captive);
+  web_.on("/connecttest.txt", HTTP_GET, captive);
+  web_.on("/ncsi.txt", HTTP_GET, captive);
   web_.onNotFound([this] { web_.sendHeader("Location", "/", true); web_.send(302, "text/plain", ""); });
   web_.begin();
   portalActive_ = true;
+  Serial.println("provisioning: dns and web ready");
 }
 
 void Provisioning::showForm() {
@@ -74,8 +108,7 @@ void Provisioning::saveForm() {
   for (size_t i = 0; safeHostId && i < hostId.length(); ++i) {
     char c = hostId[i]; safeHostId = isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-';
   }
-  bool publicAnonymous = (broker == "broker.emqx.io" || broker == "test.mosquitto.org" || broker == "broker.hivemq.com") && !web_.arg("user").length();
-  if (!ssid.length() || !broker.length() || !safeHostId || publicAnonymous) {
+  if (!ssid.length() || !broker.length() || !safeHostId) {
     web_.send(400, "text/plain; charset=utf-8", "缺少必填字段"); return;
   }
   preferences_.putString("wifi_ssid", ssid);

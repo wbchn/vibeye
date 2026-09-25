@@ -12,6 +12,7 @@
 | `snapshot_max_bytes` | `8192` | 序列化后硬上限 |
 | `mqtt.host` / `port` | 局域网地址 / `8883` | 用户已有 Broker |
 | `mqtt.username` / `password` | 无默认 | 建议为 host 创建独立 ACL 凭据 |
+| `mqtt.allow_anonymous_public_broker` | `false` | 显式允许匿名公共 Broker；发布状态将可被公众读取 |
 | `mqtt.tls.enabled` | `true` | 生产使用 TLS；明文仅限可信局域网 |
 | `mqtt.tls.ca_file` | 本地 CA 路径 | 不得提交私钥和凭据 |
 | `sources.*` | 用户目录下的状态文件 | 只在上位机本地读取 |
