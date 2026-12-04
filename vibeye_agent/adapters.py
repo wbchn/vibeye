@@ -7,11 +7,11 @@ import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .model import SessionObservation, now_iso
 from .normalize import classify
-from .sources import _is_internal_user_context, _jsonl_paths, _session_metrics, _usage, _user_visible_text
+from .sources import _jsonl_paths, _session_metrics, _user_visible_text
 
 
 def _row_time(row: Dict[str, Any], default_now: bool = True) -> str:
@@ -136,16 +136,14 @@ class _FileState:
                     item.get("text", "") for item in content
                     if isinstance(item, dict) and isinstance(item.get("text"), str)
                 ).strip()
-                if text and not _is_internal_user_context(text):
-                    self.title = _user_visible_text(text).splitlines()[0]
+                if visible := _user_visible_text(text):
+                    self.title = visible.splitlines()[0]
                     self.title_seen = True
             status = classify(payload or row, "unknown")
             if status != "unknown":
                 self.status = status
                 self.activity = status
-            parsed = _session_metrics([row])
-            if parsed:
-                self.metrics.update(parsed)
+            self.metrics.update(_session_metrics(payload))
         if not self.observed_at:
             try:
                 self.observed_at = datetime.fromtimestamp(os.path.getmtime(self.path), timezone.utc).isoformat().replace("+00:00", "Z")

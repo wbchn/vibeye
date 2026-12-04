@@ -26,29 +26,13 @@ uint32_t lastInputMs = 0;
 void setup() {
   Serial.begin(115200);
   delay(100);
-  Serial.println("vibeye: boot");
-  Serial.println("display: init");
   ui.begin();
-  Serial.println("display: ready");
   inputController.begin(); deviceStore.begin();
   String cached;
   if (deviceStore.load(cached) && applySnapshot(deviceState, reinterpret_cast<const uint8_t *>(cached.c_str()), cached.length()) == ParseResult::APPLIED) {
     deviceState.loadedFromCache = true; deviceState.hostStatus = "cached";
   }
   bool configured = provisioning.begin(deviceConfig);
-  Serial.printf("config: wifi=%s\n",
-    deviceConfig.wifiSsid.length() ? deviceConfig.wifiSsid.c_str() : "(not configured)");
-  if (deviceConfig.brokerHost.length()) {
-    Serial.printf("config: broker=%s:%u tls=%s\n",
-      deviceConfig.brokerHost.c_str(), deviceConfig.brokerPort,
-      deviceConfig.tls ? "yes" : "no");
-  } else {
-    Serial.println("config: broker=(not configured)");
-  }
-  Serial.printf("config: host_id=%s\n",
-    deviceConfig.hostId.length() ? deviceConfig.hostId.c_str() : "(not configured)");
-  Serial.printf("provisioning: configured=%s active=%s\n",
-    configured ? "yes" : "no", provisioning.active() ? "yes" : "no");
   ui.setBrightness(deviceConfig.brightness);
   lastInputMs = millis();
   if (configured) {

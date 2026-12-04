@@ -12,7 +12,7 @@ Vibeye 是面向 Codex 多任务工作的只读 IoT 状态终端。上位机从 
 - 24 小时内按注意力优先排序并发布最多六个 session
 - MQTT v2：独立 Host/Device LWT、15 秒 heartbeat、retained snapshot、revision/event 去重
 - 8 KiB 有界、脱敏 payload；不发布绝对路径、工具参数或完整提示词
-- 本地调试 API、诊断页和 MQTT/TFT 投影预览
+- 本地诊断页和 API，查看会话、近期 Hook 事件与 MQTT 发布内容
 - 固件 captive portal、NVS、非阻塞重连、LittleFS CRC 缓存
 - 总览、六任务、用量、桌宠、设备诊断、任务详情多屏 UI；任务行可显示 token 与 TTFT
 - 今日 token 汇总、可选 5 小时/7 天 quota，以及按键导航、运行态重新配网、亮度调节和二次确认配置清除

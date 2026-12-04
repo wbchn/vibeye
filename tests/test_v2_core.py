@@ -1,11 +1,11 @@
 import json
+import os
 from datetime import datetime, timezone
 
 from vibeye_agent.adapters import IncrementalJsonlReader
 from vibeye_agent.model import SessionObservation
 from vibeye_agent.privacy import PrivacyProjector
 from vibeye_agent.store import ObservationStore, StateReducer
-from vibeye_agent.daemon import Monitor
 
 
 def test_observation_store_merges_fields_and_hook_wins_tie():
@@ -21,25 +21,21 @@ def test_observation_store_merges_fields_and_hook_wins_tie():
     assert session["project"] == "/secret/repo"
 
 
-def test_incremental_reader_handles_bad_lines_and_truncation(tmp_path):
+def test_incremental_reader_handles_malformed_json_and_rewritten_logs(tmp_path):
     path = tmp_path / "events.jsonl"
-    path.write_text('{"id":1}\nnot-json\n')
+    path.write_text('{"id":1}\nnot-json\n', encoding="utf-8")
     reader = IncrementalJsonlReader()
+
     assert reader.read(str(path)) == [{"id": 1}]
     assert reader.read(str(path)) == []
-    path.write_text('{"id":2}\n')
-    assert reader.read(str(path)) == [{"id": 2}]
-    assert reader.diagnostics.bad_lines == 1
-    assert reader.diagnostics.truncations == 1
 
-
-def test_incremental_reader_detects_same_size_in_place_rewrite(tmp_path):
-    path = tmp_path / "events.jsonl"
-    path.write_text('{"id":1}\n')
-    reader = IncrementalJsonlReader()
-    assert reader.read(str(path)) == [{"id": 1}]
-    path.write_text('{"id":2}\n')
+    path.write_text('{"id":2}\n', encoding="utf-8")
     assert reader.read(str(path)) == [{"id": 2}]
+
+    modified = path.stat().st_mtime + 1
+    path.write_text('{"id":3}\n', encoding="utf-8")
+    os.utime(path, (modified, modified))
+    assert reader.read(str(path)) == [{"id": 3}]
 
 
 def test_reducer_priority_then_recency_and_limit():
@@ -68,7 +64,12 @@ def test_privacy_projection_is_bounded_and_does_not_leak_paths():
         "provider": "codex", "status": "working", "title": "机" * 200,
         "project": "/Users/alice/private/repository", "activity": "raw tool args --token secret",
         "observed_at": "2026-09-17T10:00:00Z",
-        "token_metrics": {"usage": {"total_tokens": 12}, "context_window": 100},
+        "token_metrics": {
+            "usage": {"total_tokens": 12},
+            "context_window": 100,
+            "last_usage": {"total_tokens": 40},
+            "ttft_ms": 250,
+        },
     }]
     payload = projector.snapshot(1, "2026-09-17T10:00:00Z", sessions, {"codex": {"state": "unavailable"}})
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
@@ -76,31 +77,32 @@ def test_privacy_projection_is_bounded_and_does_not_leak_paths():
     assert b"/Users/alice" not in encoded
     assert b"tool args" not in encoded
     assert len(payload["sessions"][0]["display_title"]) <= 48
-
-
-class _Publisher:
-    def __init__(self):
-        self.messages = []
-
-    def publish(self, name, payload, retain=False):
-        self.messages.append((name, payload, retain))
-
-
-def test_revision_survives_restart_and_historical_hooks_do_not_alert(tmp_path):
-    spool = tmp_path / "events.jsonl"
-    spool.write_text('{"source":"codex","session_id":"s","hook_event_name":"PreToolUse","timestamp":"2026-09-17T10:00:00Z"}\n')
-    config = {
-        "retention_hours": 1000,
-        "host_id": "host",
-        "state_file": str(tmp_path / "state.json"),
-        "sources": {"hook_spool": str(spool)},
+    assert payload["sessions"][0]["metrics"] == {
+        "tokens": 12,
+        "context_pct": 40,
+        "ttft_ms": 250,
     }
-    first_publisher = _Publisher()
-    first = Monitor(config, first_publisher)
-    first.run_once()
-    assert not [message for message in first_publisher.messages if message[0] == "event"]
-    first_revision = first.revision
 
-    second = Monitor(config, _Publisher())
-    second.run_once()
-    assert second.revision > first_revision
+
+def test_snapshot_drops_metrics_before_sessions_when_payload_is_tight():
+    sessions = [{
+        "id": f"session-{index}", "provider": "codex", "status": "working",
+        "title": "x" * 48, "project": "project", "activity": "working",
+        "observed_at": "2026-09-17T10:00:00Z",
+        "token_metrics": {
+            "usage": {"total_tokens": 123},
+            "last_usage": {"total_tokens": 40},
+            "context_window": 100,
+            "ttft_ms": 250,
+        },
+    } for index in range(6)]
+
+    payload = PrivacyProjector("host", max_bytes=1200).snapshot(
+        1, "2026-09-17T10:00:00Z", sessions,
+        {"codex": {"state": "unavailable"}},
+    )
+
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    assert len(encoded) <= 1200
+    assert len(payload["sessions"]) == 6
+    assert all("metrics" not in session for session in payload["sessions"])

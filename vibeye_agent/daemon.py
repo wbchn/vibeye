@@ -14,7 +14,6 @@ from typing import Any, Dict, List
 from .adapters import ClaudeAdapter, CodexAdapter, HookAdapter, PaseoAdapter
 from .model import SessionObservation, now_iso
 from .privacy import PrivacyProjector
-from .sources import collect_files
 from .store import ObservationStore, StateReducer
 from .usage import CodexDailyTokenTracker, UnavailableCodexUsageProvider
 
@@ -111,29 +110,10 @@ class Monitor:
             except FileNotFoundError: pass
             raise
 
-    def _legacy_observations(self) -> List[SessionObservation]:
-        """Compatibility bridge for callers with only the old source shape."""
-        sources = self.config.get("sources", {})
-        if any(sources.get(key) for key in (
-            "codex_index", "codex_sessions_dir", "codex_sessions_glob",
-            "codex_archived_sessions_dir", "claude_sessions_glob", "paseo_agents_glob",
-        )):
-            return []
-        result = []
-        for session in collect_files(self.config):
-            result.append(SessionObservation(
-                provider=session.source, session_id=session.id,
-                observed_at=session.updated_at or now_iso(), source_kind="adapter",
-                status=session.status, activity=session.status, title=session.title,
-                project=session.cwd, token_metrics=session.metrics, stale=False,
-            ))
-        return result
-
     def _poll_adapters(self) -> None:
         observations: List[SessionObservation] = []
         for adapter in self.adapters:
             observations.extend(adapter.poll())
-        observations.extend(self._legacy_observations())
         self.store.apply_all(observations)
         self.store.prune(int(self.config.get("retention_hours", 24)))
 

@@ -58,7 +58,6 @@ void Ui::begin() {
   tft_.writecommand(TFT_MADCTL);
   tft_.writedata(TFT_MAD_MX | TFT_MAD_MY | TFT_MAD_MV | TFT_MAD_COLOR_ORDER);
   tft_.fillScreen(TFT_BLACK);
-  Serial.printf("display: direct rendering free_heap=%u\n", ESP.getFreeHeap());
   font_.begin(tft_);
   font_.setFontMode(0);
   font_.setFontDirection(0);
@@ -428,7 +427,7 @@ void Ui::drawDiagnostics(uint32_t now, bool wifi, bool mqtt) {
   text("host " + (config_.hostId.length() ? config_.hostId : String("not saved")), 12, 93, TFT_LIGHTGREY, 42);
   text(state_.hostStatus + (state_.hostStale(now) ? " stale" : " live") + "  rev " + String(state_.revision), 12, 116, TFT_LIGHTGREY, 40);
   text("sessions " + String(state_.sessionCount) + "  heap " + String(ESP.getFreeHeap()) +
-    " direct" + (state_.loadedFromCache ? " cache" : " MQTT"),
+    (state_.loadedFromCache ? " cache" : " MQTT"),
     12, 139, TFT_LIGHTGREY, 42);
   int16_t brightnessPct = (static_cast<int32_t>(brightness_) * 100 + 127) / 255;
   if (brightnessEditing_) {

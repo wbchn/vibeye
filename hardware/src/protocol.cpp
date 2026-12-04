@@ -35,8 +35,6 @@ ParseResult applySnapshot(DeviceState &state, const uint8_t *payload, size_t len
   JsonArray items = doc["sessions"].as<JsonArray>();
   if (items.isNull()) return ParseResult::INVALID;
   state.sessionCount = 0;
-  state.hostId = String(doc["host_id"] | "");
-  state.generatedAt = String(doc["generated_at"] | "");
   for (JsonObject item : items) {
     if (state.sessionCount >= VIBEYE_MAX_SESSIONS) break;
     UiSession &session = state.sessions[state.sessionCount++];
@@ -47,8 +45,6 @@ ParseResult applySnapshot(DeviceState &state, const uint8_t *payload, size_t len
     session.project = utf8Truncate(String(item["project"] | ""), 24);
     session.activity = utf8Truncate(String(item["activity"] | "unknown"), 32);
     session.observedAt = String(item["observed_at"] | "");
-    session.attention = item["attention"] | false;
-    session.stale = item["stale"] | false;
     session.tokens = item["metrics"]["tokens"] | -1;
     session.ttftMs = item["metrics"]["ttft_ms"] | -1;
     session.contextPct = item["metrics"]["context_pct"] | -1;
@@ -56,7 +52,6 @@ ParseResult applySnapshot(DeviceState &state, const uint8_t *payload, size_t len
   state.revision = revision;
   JsonObject usage = doc["usage"]["codex"].as<JsonObject>();
   state.usage.state = String(usage["state"] | "unavailable");
-  state.usage.observedAt = String(usage["observed_at"] | "");
   state.usage.dailyDate = String(usage["daily"]["date"] | "");
   state.usage.dailyTokens = usage["daily"]["tokens"] | int64_t(-1);
   state.usage.fiveHour.usedPct = usage["five_hour"]["used_pct"] | -1;

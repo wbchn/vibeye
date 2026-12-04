@@ -1,6 +1,5 @@
 import re
-from typing import Any, Dict, Optional
-from .model import local_time, now_iso
+from typing import Any, Dict
 
 PERMISSION_RE = re.compile(r"permission|approval|authorize|授权|确认|批准", re.I)
 USER_RE = re.compile(r"user.?input|input.?required|ask.?user|user.?prompt|prompt.?submit|等待.*输入|需要.*输入", re.I)
@@ -35,15 +34,3 @@ def classify(event: Dict[str, Any], fallback: str = "unknown") -> str:
     if DONE_RE.search(text): return "completed"
     if WORK_RE.search(text): return "working"
     return fallback
-
-def event_to_patch(event: Dict[str, Any]) -> Dict[str, Any]:
-    p = event.get("payload") if isinstance(event.get("payload"), dict) else event
-    updated_at = p.get("timestamp") or event.get("timestamp") or now_iso()
-    return {
-        "id": p.get("session_id") or p.get("id") or event.get("session_id") or event.get("id", ""),
-        "status": classify(p),
-        "detail": str(p.get("detail") or p.get("message") or p.get("type") or ""),
-        "updated_at": updated_at,
-        "updated_local": local_time(updated_at),
-        "status_at": now_iso(),
-    }

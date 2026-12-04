@@ -10,7 +10,7 @@ curl http://127.0.0.1:8765/healthz
 curl http://127.0.0.1:8765/api/v2/diagnostics
 ```
 
-`--dry-run` 打印将要发布的 v2 topic/payload；`--once` 采集一次后退出。调试页是本地完整状态，MQTT 预览是设备实际收到的脱敏状态。
+`--dry-run` 打印将要发布的 MQTT v2 topic 和 payload。`--once` 只运行一次采集。持续运行时可打开本地诊断页，查看会话状态和脱敏后的 MQTT snapshot。
 
 ## Hook
 

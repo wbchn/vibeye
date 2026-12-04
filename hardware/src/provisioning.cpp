@@ -43,35 +43,23 @@ bool Provisioning::startPortal() {
   delay(100);
   WiFi.mode(WIFI_AP);
   WiFi.setSleep(false);
-  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
-    Serial.printf("provisioning: station connected clients=%u\n", WiFi.softAPgetStationNum());
-  }, ARDUINO_EVENT_WIFI_AP_STACONNECTED);
-  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
-    Serial.printf("provisioning: station received IP clients=%u\n", WiFi.softAPgetStationNum());
-  }, ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED);
-  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
-    Serial.printf("provisioning: station disconnected clients=%u\n", WiFi.softAPgetStationNum());
-  }, ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
   delay(100);
   IPAddress apIp(192, 168, 4, 1);
   IPAddress subnet(255, 255, 255, 0);
   bool ipConfigured = WiFi.softAPConfig(apIp, apIp, subnet);
   String suffix = config_->deviceId.substring(config_->deviceId.length() > 6 ? config_->deviceId.length() - 6 : 0);
-  apName_ = String(VIBEYE_PROVISION_AP_PREFIX) + suffix;
-  bool apStarted = WiFi.softAP(apName_.c_str());
+  String apName = String(VIBEYE_PROVISION_AP_PREFIX) + suffix;
+  bool apStarted = WiFi.softAP(apName.c_str());
   delay(100);
-  Serial.printf("provisioning: ap=%s started=%s ip_config=%s ip=%s\n",
-    apName_.c_str(), apStarted ? "yes" : "no", ipConfigured ? "yes" : "no",
-    WiFi.softAPIP().toString().c_str());
   if (!apStarted || !ipConfigured) {
+    Serial.println("provisioning: AP startup failed");
     WiFi.softAPdisconnect(true);
-    apName_ = "";
     return false;
   }
   if (!dns_.start(53, "*", WiFi.softAPIP())) {
+    Serial.println("provisioning: DNS startup failed");
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_STA);
-    apName_ = "";
     return false;
   }
   if (!routesConfigured_) {
@@ -92,7 +80,6 @@ bool Provisioning::startPortal() {
   }
   web_.begin();
   portalActive_ = true;
-  Serial.println("provisioning: dns and web ready");
   return true;
 }
 

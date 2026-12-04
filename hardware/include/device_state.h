@@ -11,7 +11,6 @@ struct UsageWindow {
 
 struct UsageState {
   String state = "unavailable";
-  String observedAt;
   String dailyDate;
   int64_t dailyTokens = -1;
   UsageWindow fiveHour;
@@ -26,8 +25,6 @@ struct UiSession {
   String project;
   String activity;
   String observedAt;
-  bool attention = false;
-  bool stale = false;
   int32_t tokens = -1;
   int32_t ttftMs = -1;
   int16_t contextPct = -1;
@@ -45,8 +42,6 @@ struct DeviceState {
   String attentionSessionId;
   String protocolError;
   String hostStatus = "offline";
-  String hostId;
-  String generatedAt;
   UsageState usage;
   ViewMode mode = ViewMode::OVERVIEW;
   ViewMode detailReturnMode = ViewMode::LIST;

@@ -2,6 +2,8 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .venv/
+config.json
 hardware/.pio/
 hardware/.idea/
 hardware/include/secrets.h
+hardware/compile_commands.json

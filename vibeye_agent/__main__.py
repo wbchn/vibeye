@@ -45,9 +45,9 @@ def main():
     host_id = str(cfg.get("host_id") or cfg.get("device_id") or "host")
     monitor = Monitor(cfg, Publisher(cfg.get("mqtt", {}), host_id, args.dry_run))
     debug = cfg.get("debug", {})
-    if debug.get("enabled", True):
-        start_debug_server(monitor, debug)
-        logging.info("debug page: http://%s:%s/", debug.get("host", "127.0.0.1"), debug.get("port", 8765))
+    if not args.once and debug.get("enabled", True):
+        server = start_debug_server(monitor, debug)
+        logging.info("debug page: http://%s:%s/", debug.get("host", "127.0.0.1"), server.server_port)
     monitor.run(args.once)
 
 

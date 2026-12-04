@@ -1,125 +1,93 @@
 import json
-import re
 
-from vibeye_agent.model import Session
-from vibeye_agent.sources import collect_files
-
-def test_collect_files(tmp_path):
-    index = tmp_path / "index.jsonl"
-    sessions = tmp_path / "sessions"; sessions.mkdir()
-    index.write_text(json.dumps({"id":"a","thread_name":"hello","updated_at":"2026-01-01T00:00:00Z"})+"\n")
-    (sessions / "a.jsonl").write_text("\n".join([
-        json.dumps({"type":"session_meta","payload":{"session_id":"a","cwd":"/tmp"},"timestamp":"2026-01-01T00:00:00Z"}),
-        json.dumps({"type":"event_msg","payload":{"type":"task_started"},"timestamp":"2026-01-01T00:00:01Z"})
-    ]))
-    cfg = {"max_sessions":6,"sources":{"codex_index":str(index),"codex_sessions_dir":str(sessions),"claude_sessions_glob":str(tmp_path/"none"),"hook_spool":str(tmp_path/"spool")}}
-    result = collect_files(cfg)
-    assert len(result) == 1
-    assert result[0].status == "working"
-    assert result[0].cwd == "/tmp"
-
-def test_collects_codex_token_usage_and_ttft_from_session(tmp_path):
-    sessions = tmp_path / "sessions"; sessions.mkdir()
-    (sessions / "a.jsonl").write_text("\n".join([
-        json.dumps({"type": "session_meta", "payload": {"session_id": "a"}, "timestamp": "2026-01-01T00:00:00Z"}),
-        json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
-            "total_token_usage": {"input_tokens": 120, "cached_input_tokens": 20, "output_tokens": 30, "reasoning_output_tokens": 5, "total_tokens": 130},
-            "last_token_usage": {"input_tokens": 70, "output_tokens": 30, "total_tokens": 80},
-            "model_context_window": 258400,
-        }}, "timestamp": "2026-01-01T00:00:01Z"}),
-        json.dumps({"type": "event_msg", "payload": {"type": "task_complete", "duration_ms": 900, "time_to_first_token_ms": 250}, "timestamp": "2026-01-01T00:00:02Z"}),
-    ]))
-    cfg = {"max_sessions": 6, "sources": {"codex_index": str(tmp_path / "missing"), "codex_sessions_dir": str(sessions), "claude_sessions_glob": str(tmp_path / "none"), "hook_spool": str(tmp_path / "spool")}}
-
-    session = collect_files(cfg)[0].public()
-
-    assert session["metrics"] == {
-        "usage": {"input_tokens": 120, "cached_input_tokens": 20, "output_tokens": 30, "reasoning_output_tokens": 5, "total_tokens": 130},
-        "last_usage": {"input_tokens": 70, "output_tokens": 30, "total_tokens": 80},
-        "context_window": 258400,
-        "ttft_ms": 250,
-        "turn_duration_ms": 900,
-    }
-
-    assert session["token_count"] == 130
-    assert session["ttft_ms"] == 250
+from vibeye_agent.adapters import ClaudeAdapter, CodexAdapter, PaseoAdapter
 
 
-def test_collects_nested_codex_session_directories(tmp_path):
+def _write_jsonl(path, rows, mode="w"):
+    with path.open(mode, encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row) + "\n")
+
+
+def test_codex_collects_nested_and_archived_rollouts_incrementally(tmp_path):
     sessions = tmp_path / "sessions" / "2026" / "09" / "04"
+    archived = tmp_path / "archived"
     sessions.mkdir(parents=True)
-    (sessions / "nested.jsonl").write_text("\n".join([
-        json.dumps({"type": "session_meta", "payload": {"session_id": "nested"}, "timestamp": "2026-09-04T00:00:00Z"}),
-        json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
-            "total_token_usage": {"total_tokens": 42}, "last_token_usage": {"total_tokens": 10}
-        }}, "timestamp": "2026-09-04T00:00:01Z"}),
-    ]))
-    cfg = {"max_sessions": 6, "sources": {"codex_index": str(tmp_path / "missing"), "codex_sessions_dir": str(tmp_path / "sessions"), "claude_sessions_glob": str(tmp_path / "none")}}
-
-    session = collect_files(cfg)[0]
-
-    assert session.id == "nested"
-    assert session.token_count == 42
-
-
-def test_collects_codex_archived_sessions(tmp_path):
-    archived = tmp_path / "archived"; archived.mkdir()
-    (archived / "archived.jsonl").write_text("\n".join([
-        json.dumps({"type": "session_meta", "payload": {"session_id": "archived"}, "timestamp": "2026-09-04T00:00:00Z"}),
-        json.dumps({"type": "event_msg", "payload": {"type": "task_started"}, "timestamp": "2026-09-04T00:00:01Z"}),
-    ]))
-    cfg = {"max_sessions": 6, "sources": {
-        "codex_sessions_dir": str(tmp_path / "missing"),
+    archived.mkdir()
+    active_path = sessions / "active.jsonl"
+    stamp = "2026-09-04T00:00:00Z"
+    _write_jsonl(active_path, [
+        {"type": "session_meta", "timestamp": stamp, "payload": {"id": "active", "cwd": "/repo"}},
+        {"type": "response_item", "payload": {"role": "user", "content": [
+            {"text": "<recommended_plugins>"},
+        ]}},
+        {"type": "response_item", "payload": {"role": "user", "content": [
+            {"text": "<environment_context>cwd</environment_context>"
+                     "<external_codex_apps_open_page>{}</external_codex_apps_open_page>"
+                     "\n修复任务标题"},
+        ]}},
+        {"type": "event_msg", "payload": {"type": "task_started"}},
+        {"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": {"total_tokens": 130},
+            "last_token_usage": {"total_tokens": 80},
+            "model_context_window": 258400,
+        }}},
+    ])
+    _write_jsonl(archived / "old.jsonl", [
+        {"type": "session_meta", "timestamp": stamp, "payload": {"id": "archived"}},
+    ])
+    adapter = CodexAdapter({
+        "codex_sessions_dir": str(tmp_path / "sessions"),
         "codex_archived_sessions_dir": str(archived),
-    }}
+    })
 
-    session = collect_files(cfg)[0]
+    observations = {item.session_id: item for item in adapter.poll()}
+    assert set(observations) == {"active", "archived"}
+    active = observations["active"]
+    assert (active.title, active.project, active.status) == ("修复任务标题", "/repo", "working")
+    assert active.token_metrics == {
+        "usage": {"total_tokens": 130},
+        "last_usage": {"total_tokens": 80},
+        "context_window": 258400,
+    }
+    assert adapter.poll() == []
 
-    assert session.id == "archived"
-    assert session.status == "working"
+    _write_jsonl(active_path, [
+        {"type": "event_msg", "timestamp": "2026-09-04T00:00:01Z",
+         "payload": {"type": "task_complete", "time_to_first_token_ms": 180}},
+    ], mode="a")
+    completed, = adapter.poll()
+    assert completed.session_id == "active"
+    assert completed.status == "completed"
+    assert completed.token_metrics["usage"]["total_tokens"] == 130
+    assert completed.token_metrics["ttft_ms"] == 180
 
 
-def test_session_public_includes_host_local_time_without_age():
-    public = Session("id", "codex", updated_at="2026-09-04T00:00:00Z").public()
+def test_claude_reads_project_rollout(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    _write_jsonl(project / "claude-session.jsonl", [
+        {"type": "assistant", "timestamp": "2026-09-04T00:00:00Z", "message": {"content": []}},
+    ])
 
-    assert "age_s" not in public
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", public["updated_local"])
+    adapter = ClaudeAdapter({"claude_sessions_glob": str(tmp_path / "*" / "*.jsonl")})
+    observation, = adapter.poll()
+
+    assert observation.provider == "claude"
+    assert observation.session_id == "claude-session"
+    assert observation.observed_at == "2026-09-04T00:00:00Z"
 
 
-def test_ignores_codex_injected_context_when_extracting_title(tmp_path):
-    sessions = tmp_path / "sessions"; sessions.mkdir()
-    (sessions / "context.jsonl").write_text("\n".join([
-        json.dumps({"type": "session_meta", "payload": {"session_id": "context"}, "timestamp": "2026-09-04T00:00:00Z"}),
-        json.dumps({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [
-            {"type": "input_text", "text": "<recommended_plugins>\n..."},
-            {"type": "input_text", "text": "# AGENTS.md instructions\n..."},
-        ]}}),
-        json.dumps({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [
-            {"type": "input_text", "text": "真正的用户请求"},
-        ]}}),
-    ]))
-    cfg = {"max_sessions": 6, "sources": {"codex_sessions_dir": str(sessions)}}
-
-    session = collect_files(cfg)[0]
-
-    assert session.title == "真正的用户请求"
-
-def test_collects_paseo_agents_for_any_provider(tmp_path):
-    agents = tmp_path / "paseo" / "agents" / "workspace"
-    agents.mkdir(parents=True)
-    (agents / "pi.json").write_text(json.dumps({
-        "id": "pi-agent", "provider": "pi", "title": "Pi task", "cwd": "/pi",
-        "lastStatus": "running", "updatedAt": "2026-01-01T00:00:01Z",
+def test_paseo_collects_agents_from_multiple_providers(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "pi.json").write_text(json.dumps({"id": "pi-agent", "provider": "pi", "lastStatus": "running"}))
+    (workspace / "opencode.json").write_text(json.dumps({
+        "id": "opencode-agent", "provider": "opencode",
+        "lastStatus": "running", "requiresAttention": True,
     }))
-    (agents / "opencode.json").write_text(json.dumps({
-        "id": "opencode-agent", "provider": "opencode", "title": "OpenCode task", "cwd": "/open",
-        "lastStatus": "idle", "requiresAttention": True, "attentionReason": "Permission approval required",
-        "updatedAt": "2026-01-01T00:00:02Z",
-    }))
-    cfg = {"max_sessions": 6, "sources": {"paseo_agents_glob": str(tmp_path / "paseo" / "agents" / "**" / "*.json")}}
-    result = collect_files(cfg)
-    by_id = {session.id: session for session in result}
-    assert by_id["paseo:pi-agent"].source == "[PI]"
-    assert by_id["paseo:pi-agent"].status == "working"
-    assert by_id["paseo:opencode-agent"].source == "[OC]"
-    assert by_id["paseo:opencode-agent"].status == "waiting_permission"
+
+    adapter = PaseoAdapter({"paseo_agents_glob": str(tmp_path / "**" / "*.json")})
+    statuses = {item.provider: item.status for item in adapter.poll()}
+
+    assert statuses == {"pi": "working", "opencode": "waiting_user"}
