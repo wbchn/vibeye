@@ -34,7 +34,9 @@ bool Provisioning::begin(DeviceConfig &config) {
   return config.complete();
 }
 
-void Provisioning::startPortal() {
+bool Provisioning::startPortal() {
+  if (portalActive_) return true;
+  if (!config_) return false;
   WiFi.persistent(false);
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
@@ -55,30 +57,51 @@ void Provisioning::startPortal() {
   IPAddress subnet(255, 255, 255, 0);
   bool ipConfigured = WiFi.softAPConfig(apIp, apIp, subnet);
   String suffix = config_->deviceId.substring(config_->deviceId.length() > 6 ? config_->deviceId.length() - 6 : 0);
-  String apName = String(VIBEYE_PROVISION_AP_PREFIX) + suffix;
-  bool apStarted = WiFi.softAP(apName.c_str());
+  apName_ = String(VIBEYE_PROVISION_AP_PREFIX) + suffix;
+  bool apStarted = WiFi.softAP(apName_.c_str());
   delay(100);
   Serial.printf("provisioning: ap=%s started=%s ip_config=%s ip=%s\n",
-    apName.c_str(), apStarted ? "yes" : "no", ipConfigured ? "yes" : "no",
+    apName_.c_str(), apStarted ? "yes" : "no", ipConfigured ? "yes" : "no",
     WiFi.softAPIP().toString().c_str());
-  if (!apStarted) return;
-  dns_.start(53, "*", WiFi.softAPIP());
-  web_.on("/", HTTP_GET, [this] { showForm(); });
-  web_.on("/save", HTTP_POST, [this] { saveForm(); });
-  auto captive = [this] {
-    web_.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
-    web_.send(302, "text/plain", "");
-  };
-  web_.on("/generate_204", HTTP_GET, captive);
-  web_.on("/gen_204", HTTP_GET, captive);
-  web_.on("/hotspot-detect.html", HTTP_GET, captive);
-  web_.on("/library/test/success.html", HTTP_GET, captive);
-  web_.on("/connecttest.txt", HTTP_GET, captive);
-  web_.on("/ncsi.txt", HTTP_GET, captive);
-  web_.onNotFound([this] { web_.sendHeader("Location", "/", true); web_.send(302, "text/plain", ""); });
+  if (!apStarted || !ipConfigured) {
+    WiFi.softAPdisconnect(true);
+    apName_ = "";
+    return false;
+  }
+  if (!dns_.start(53, "*", WiFi.softAPIP())) {
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    apName_ = "";
+    return false;
+  }
+  if (!routesConfigured_) {
+    web_.on("/", HTTP_GET, [this] { showForm(); });
+    web_.on("/save", HTTP_POST, [this] { saveForm(); });
+    auto captive = [this] {
+      web_.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
+      web_.send(302, "text/plain", "");
+    };
+    web_.on("/generate_204", HTTP_GET, captive);
+    web_.on("/gen_204", HTTP_GET, captive);
+    web_.on("/hotspot-detect.html", HTTP_GET, captive);
+    web_.on("/library/test/success.html", HTTP_GET, captive);
+    web_.on("/connecttest.txt", HTTP_GET, captive);
+    web_.on("/ncsi.txt", HTTP_GET, captive);
+    web_.onNotFound([this] { web_.sendHeader("Location", "/", true); web_.send(302, "text/plain", ""); });
+    routesConfigured_ = true;
+  }
   web_.begin();
   portalActive_ = true;
   Serial.println("provisioning: dns and web ready");
+  return true;
+}
+
+bool Provisioning::saveBrightness(uint8_t value) {
+  if (!config_) return false;
+  value = constrain(value, 20, 255);
+  if (!preferences_.putUChar("brightness", value)) return false;
+  config_->brightness = value;
+  return true;
 }
 
 void Provisioning::showForm() {

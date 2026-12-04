@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include "config.h"
 
-enum class ViewMode : uint8_t { OVERVIEW, LIST, DETAIL, USAGE, PET, DIAGNOSTICS, RESET_CONFIRM, PROTOCOL_ERROR };
+enum class ViewMode : uint8_t { OVERVIEW, LIST, DETAIL, USAGE, PET, DIAGNOSTICS, PROVISIONING, RESET_CONFIRM, PROTOCOL_ERROR };
 
 struct UsageWindow {
   int16_t usedPct = -1;
@@ -12,6 +12,8 @@ struct UsageWindow {
 struct UsageState {
   String state = "unavailable";
   String observedAt;
+  String dailyDate;
+  int64_t dailyTokens = -1;
   UsageWindow fiveHour;
   UsageWindow weekly;
 };
@@ -27,6 +29,7 @@ struct UiSession {
   bool attention = false;
   bool stale = false;
   int32_t tokens = -1;
+  int32_t ttftMs = -1;
   int16_t contextPct = -1;
 };
 

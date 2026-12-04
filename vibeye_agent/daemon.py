@@ -16,7 +16,7 @@ from .model import SessionObservation, now_iso
 from .privacy import PrivacyProjector
 from .sources import collect_files
 from .store import ObservationStore, StateReducer
-from .usage import UnavailableCodexUsageProvider
+from .usage import CodexDailyTokenTracker, UnavailableCodexUsageProvider
 
 
 class Monitor:
@@ -37,6 +37,7 @@ class Monitor:
             PaseoAdapter(sources),
         ]
         self.usage_provider = usage_provider or UnavailableCodexUsageProvider()
+        self.daily_tokens = CodexDailyTokenTracker(sources)
         self.events = deque(maxlen=10)
         self._last_event_key: Dict[str, tuple[str | None, str | None]] = {}
         self._pending_events: List[SessionObservation] = []
@@ -141,9 +142,16 @@ class Monitor:
             usage = self.usage_provider.get_usage()
             if not isinstance(usage, dict) or usage.get("state") not in {"available", "unavailable", "stale"}:
                 raise ValueError("invalid usage state")
-            return {"codex": usage}
+            codex = dict(usage)
         except Exception:
-            return {"codex": {"state": "unavailable"}}
+            codex = {"state": "unavailable"}
+        try:
+            daily = self.daily_tokens.get_daily()
+            if daily is not None:
+                codex["daily"] = daily
+        except Exception:
+            pass
+        return {"codex": codex}
 
     def _full_sessions(self) -> List[Dict[str, Any]]:
         return self.reducer.reduce(self.store.sessions())

@@ -82,3 +82,12 @@ void MqttTransport::loop(uint32_t now, bool networkReady, ViewMode mode) {
   if (!mqtt_.connected()) connect(now);
   if (mqtt_.connected()) { mqtt_.loop(); telemetry(now, mode); }
 }
+
+void MqttTransport::stop() {
+  if (!mqtt_.connected() || !config_) return;
+  StaticJsonDocument<192> offline;
+  offline["schema"] = 2; offline["device_id"] = config_->deviceId; offline["status"] = "offline";
+  String payload; serializeJson(offline, payload);
+  mqtt_.publish(deviceTopic("availability").c_str(), payload.c_str(), true);
+  mqtt_.disconnect();
+}

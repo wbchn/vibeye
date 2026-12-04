@@ -11,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from .model import SessionObservation, now_iso
 from .normalize import classify
-from .sources import _is_internal_user_context, _jsonl_paths, _session_metrics, _usage
+from .sources import _is_internal_user_context, _jsonl_paths, _session_metrics, _usage, _user_visible_text
 
 
 def _row_time(row: Dict[str, Any], default_now: bool = True) -> str:
@@ -137,7 +137,7 @@ class _FileState:
                     if isinstance(item, dict) and isinstance(item.get("text"), str)
                 ).strip()
                 if text and not _is_internal_user_context(text):
-                    self.title = text.splitlines()[0]
+                    self.title = _user_visible_text(text).splitlines()[0]
                     self.title_seen = True
             status = classify(payload or row, "unknown")
             if status != "unknown":

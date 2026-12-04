@@ -33,9 +33,12 @@ retained snapshot 是唯一恢复源，最大 8192 bytes。revision 对同一 ho
     "project": "vibeye",
     "activity": "waiting for input",
     "observed_at": "2026-09-17T09:59:58Z",
-    "metrics": {"tokens": 12000, "context_pct": 41}
+    "metrics": {"tokens": 12000, "context_pct": 41, "ttft_ms": 250}
   }],
-  "usage": {"codex": {"state": "unavailable"}}
+  "usage": {"codex": {
+    "state": "unavailable",
+    "daily": {"date": "2026-09-17", "tokens": 34567}
+  }}
 }
 ```
 
@@ -49,9 +52,9 @@ event 含 `event_id`、`revision`、`session_id`、`status`、`occurred_at`。ev
 
 设备从同一份 snapshot 派生五个主页面，不为不同页面建立额外 MQTT topic：
 
-1. 总览：最高优先级 session、状态计数、Host stale 和 5 小时额度摘要。
-2. 六任务：严格按 snapshot 顺序显示最多六项，保留上位机的注意力优先级。
-3. 用量：显示 `usage.codex` 的 5 小时/7 天窗口；`unavailable` 显示 N/A，不伪造为 0%。
+1. 总览：最高优先级 session、状态计数、Host stale，以及 5 小时额度或本地今日 token 摘要。
+2. 六任务：严格按 snapshot 顺序显示最多六项，保留上位机的注意力优先级，并在可用时显示任务 token 与最近一次已记录请求的 TTFT。
+3. 用量：顶部显示主机本地今日 token，底部显示 `usage.codex` 的 5 小时/7 天窗口；`unavailable` 显示 N/A，不伪造为 0%。
 4. 桌宠：绑定第一项 session；离线或 stale 优先于业务状态。
 5. 设备诊断：revision、缓存来源、连接状态、session 数和内存信息。
 
@@ -62,5 +65,7 @@ event 含 `event_id`、`revision`、`session_id`、`status`、`occurred_at`。ev
 - `display_title` 最多 48 个 Unicode code point，`project` 最多 24 个。
 - session ID 是 host 范围内的不可逆摘要。
 - activity 来自固定允许列表，不包含原始工具参数。
+- `metrics.ttft_ms` 是可选的最近一次已记录请求首 token 返回时长；来源未提供、值非法或尚未完成记录时省略。
+- `usage.codex.daily` 是可选的主机本地自然日聚合；缺少可靠 token 事件时省略，不伪造为 0。
 - 不传输绝对路径、完整提示词、Broker/Codex 凭据。
 - 超限时先移除 metrics，再缩短标题，最后减少 session；绝不发送截断 JSON。

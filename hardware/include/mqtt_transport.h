@@ -10,6 +10,7 @@ class MqttTransport {
   MqttTransport(DeviceState &state, DeviceStore &store);
   void begin(const DeviceConfig &config);
   void loop(uint32_t now, bool networkReady, ViewMode mode);
+  void stop();
   bool connected() { return mqtt_.connected(); }
 
  private:

@@ -50,12 +50,15 @@ ParseResult applySnapshot(DeviceState &state, const uint8_t *payload, size_t len
     session.attention = item["attention"] | false;
     session.stale = item["stale"] | false;
     session.tokens = item["metrics"]["tokens"] | -1;
+    session.ttftMs = item["metrics"]["ttft_ms"] | -1;
     session.contextPct = item["metrics"]["context_pct"] | -1;
   }
   state.revision = revision;
   JsonObject usage = doc["usage"]["codex"].as<JsonObject>();
   state.usage.state = String(usage["state"] | "unavailable");
   state.usage.observedAt = String(usage["observed_at"] | "");
+  state.usage.dailyDate = String(usage["daily"]["date"] | "");
+  state.usage.dailyTokens = usage["daily"]["tokens"] | int64_t(-1);
   state.usage.fiveHour.usedPct = usage["five_hour"]["used_pct"] | -1;
   state.usage.fiveHour.resetsAt = String(usage["five_hour"]["resets_at"] | "");
   state.usage.weekly.usedPct = usage["weekly"]["used_pct"] | -1;

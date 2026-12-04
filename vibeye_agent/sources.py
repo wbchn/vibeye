@@ -1,4 +1,5 @@
 import glob, json, os
+import re
 from typing import Any, Dict, List, Optional
 from .model import Session, now_iso
 from .normalize import event_to_patch
@@ -66,15 +67,38 @@ def _session_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     return metrics
 
 
+_INTERNAL_CONTEXT_TAGS = {"environment_context", "codex_apps_open_page", "external_codex_apps_open_page"}
+
+
+def _user_visible_text(text: str) -> str:
+    """Remove leading Codex context wrappers before extracting a user title."""
+    stripped = text.lstrip()
+    while stripped.startswith("<"):
+        match = re.match(r"<([A-Za-z][A-Za-z0-9_-]*)>", stripped)
+        if not match:
+            break
+        tag = match.group(1)
+        if tag not in _INTERNAL_CONTEXT_TAGS and not tag.endswith("_instructions"):
+            break
+        closing = f"</{tag}>"
+        end = stripped.find(closing, match.end())
+        if end < 0:
+            # A standalone injected marker can arrive without its payload.
+            return ""
+        stripped = stripped[end + len(closing):].lstrip()
+    return stripped
+
+
 def _is_internal_user_context(text: str) -> bool:
     """Identify Codex-injected context messages that are not user titles."""
     stripped = text.lstrip()
-    return (
-        stripped.startswith("<recommended_plugins>")
-        or (stripped.startswith("<") and "_instructions>" in stripped.splitlines()[0])
-        or stripped.startswith("# AGENTS.md instructions")
-        or stripped.startswith("The following is the Codex agent history")
-    )
+    if stripped.startswith("<recommended_plugins>"):
+        return True
+    visible = _user_visible_text(text)
+    return not visible or visible.startswith((
+        "# AGENTS.md instructions",
+        "The following is the Codex agent history",
+    ))
 
 
 def _user_title(rows: List[Dict[str, Any]]) -> str:
@@ -85,7 +109,9 @@ def _user_title(rows: List[Dict[str, Any]]) -> str:
         content = payload.get("content") or []
         text = " ".join(x.get("text", "") for x in content if isinstance(x, dict) and isinstance(x.get("text"), str)).strip()
         if text and not _is_internal_user_context(text):
-            return text.splitlines()[0][:120]
+            visible = _user_visible_text(text)
+            if visible:
+                return visible.splitlines()[0][:120]
     return ""
 
 def _session_from_file(path, source):

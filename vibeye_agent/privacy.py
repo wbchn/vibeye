@@ -48,11 +48,14 @@ class PrivacyProjector:
         window = metrics.get("context_window")
         last_usage = metrics.get("last_usage") if isinstance(metrics.get("last_usage"), dict) else {}
         context_tokens = last_usage.get("total_tokens") if isinstance(last_usage, dict) else None
+        ttft_ms = metrics.get("ttft_ms")
         public_metrics: Dict[str, Any] = {}
-        if isinstance(total, int) and not isinstance(total, bool):
+        if isinstance(total, int) and not isinstance(total, bool) and total >= 0:
             public_metrics["tokens"] = total
         if isinstance(window, int) and window > 0 and isinstance(context_tokens, int):
             public_metrics["context_pct"] = min(100, max(0, round(context_tokens * 100 / window)))
+        if isinstance(ttft_ms, int) and not isinstance(ttft_ms, bool) and ttft_ms >= 0:
+            public_metrics["ttft_ms"] = ttft_ms
         return {
             "id": self._opaque_id(provider, str(item.get("id", ""))),
             "provider": provider,

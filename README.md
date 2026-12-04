@@ -12,9 +12,10 @@ Vibeye 是面向 Codex 多任务工作的只读 IoT 状态终端。上位机从 
 - 24 小时内按注意力优先排序并发布最多六个 session
 - MQTT v2：独立 Host/Device LWT、15 秒 heartbeat、retained snapshot、revision/event 去重
 - 8 KiB 有界、脱敏 payload；不发布绝对路径、工具参数或完整提示词
-- 本地调试 API、诊断页和 MQTT 投影预览
+- 本地调试 API、诊断页和 MQTT/TFT 投影预览
 - 固件 captive portal、NVS、非阻塞重连、LittleFS CRC 缓存
-- 总览、六任务、用量、桌宠、设备诊断、任务详情多屏 UI，以及按键导航和二次确认配网重置
+- 总览、六任务、用量、桌宠、设备诊断、任务详情多屏 UI；任务行可显示 token 与 TTFT
+- 今日 token 汇总、可选 5 小时/7 天 quota，以及按键导航、运行态重新配网、亮度调节和二次确认配置清除
 
 规范状态为 `working`、`waiting_user`、`waiting_permission`、`completed`、`failed`、`idle`、`unknown`。`stale` 是独立可信度标志。
 
@@ -40,7 +41,7 @@ python3 -m vibeye_agent --config config.json --dry-run --once
 - `http://127.0.0.1:8765/api/v2/state`
 - `http://127.0.0.1:8765/api/v2/diagnostics`
 
-Codex token/context 指标在 rollout 提供时发布。5 小时/7 天额度只能通过可插拔 `CodexUsageProvider` 接入；默认如实返回 `unavailable`，不抓取凭据或调用未确认稳定的内部接口。
+Codex token/context/TTFT 指标在 rollout 提供时发布，今日 token 按上位机本地自然日增量汇总。5 小时/7 天额度只能通过可插拔 `CodexUsageProvider` 接入；默认如实返回 `unavailable`，不抓取凭据或调用未确认稳定的内部接口。
 
 ## 构建固件
 
@@ -50,7 +51,7 @@ pio run
 pio run -t upload
 ```
 
-首次启动会创建 `Vibeye-xxxxxx` AP。配置 Wi-Fi、Broker、TLS、独立设备凭据和与上位机一致的 `host_id`。详见 [硬件说明](hardware/README.md)。
+首次启动会创建 `Vibeye-xxxxxx` AP。配置 Wi-Fi、Broker、TLS、独立设备凭据和与上位机一致的 `host_id`。正常运行时也可在 Device 页选择“配网”重新进入 Portal，或直接调节并保存背光亮度。详见 [硬件说明](hardware/README.md)。
 
 ## 文档
 

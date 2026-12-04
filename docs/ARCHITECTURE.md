@@ -21,14 +21,14 @@ Provisioning → NetworkManager → MqttTransport → DeviceStore
 - `store.py`：按字段时间戳合并观察；同一时间 Hook 高于 rollout，rollout 高于索引。
 - `privacy.py`：生成 MQTT DTO。session ID 使用 host 范围内的 SHA-256 摘要，路径只保留 basename，activity 只来自允许列表。
 - `daemon.py`：24 小时保留、告警优先排序、前六条、revision、event 和 heartbeat。
-- `usage.py`：额度来源的可插拔边界。没有可靠来源时明确返回 `unavailable`，不读取或转发 Codex 凭据。
+- `usage.py`：额度来源的可插拔边界，并增量聚合主机本地自然日的 Codex token。没有可靠来源时明确返回 `unavailable`，不读取或转发 Codex 凭据。
 - `web.py`：调试 API 使用完整本地状态，默认只监听 `127.0.0.1`。
 
 `snapshot` 是唯一可恢复状态源；`event` 只产生短暂覆盖提醒。`stale` 是数据可信度，不是业务状态。
 
 ## 固件边界
 
-- `provisioning.cpp`：首次启动 AP/captive portal，NVS 保存配置，页面不回显密码。
+- `provisioning.cpp`：首次启动或 Device 页按需进入 AP/captive portal，NVS 保存配置和亮度，页面不回显密码。
 - `network_manager.cpp`：非阻塞 Wi-Fi 指数退避。
 - `mqtt_transport.cpp`：v2 topic、独立设备 LWT、telemetry、host heartbeat。
 - `protocol.cpp`：schema/revision 校验、乱序过滤和 UTF-8 安全裁剪。

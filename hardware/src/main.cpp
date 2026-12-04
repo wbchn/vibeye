@@ -54,7 +54,7 @@ void setup() {
   if (configured) {
     setenv("TZ", deviceConfig.timezone.c_str(), 1); tzset();
     networkManager.begin(deviceConfig); mqttTransport.begin(deviceConfig); otaUpdater.begin(deviceConfig);
-  }
+  } else if (provisioning.active()) ui.showProvisioning(true);
 }
 
 void loop() {
@@ -68,12 +68,19 @@ void loop() {
   InputAction action = inputController.poll(now, deviceState.mode == ViewMode::RESET_CONFIRM);
   if (action != InputAction::NONE) lastInputMs = now;
   bool sleeping = deviceConfig.sleepMinutes && now - lastInputMs >= static_cast<uint32_t>(deviceConfig.sleepMinutes) * 60000UL;
+  if (ui.keepAwake()) sleeping = false;
   if (now < deviceState.attentionUntilMs) { sleeping = false; lastInputMs = now; }
   ui.setSleeping(sleeping);
   if (action == InputAction::CONFIRM_RESET && deviceState.mode == ViewMode::RESET_CONFIRM) provisioning.clear();
   else {
     UiCommand command = ui.handleNavigation(static_cast<int>(action));
-    if (command == UiCommand::CONNECT_WIFI) networkManager.connectNow(now);
+    if (command == UiCommand::START_PROVISIONING) {
+      mqttTransport.stop();
+      ui.showProvisioning(provisioning.startPortal());
+    }
+    else if (command == UiCommand::SAVE_BRIGHTNESS) {
+      if (!provisioning.saveBrightness(ui.brightness())) Serial.println("brightness: NVS save failed");
+    }
     else if (command == UiCommand::RESTART) {
       delay(100);
       ESP.restart();
